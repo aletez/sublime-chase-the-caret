@@ -36,7 +36,7 @@ Udostępniaj **cały ekran**, nie samo okno Sublime: nakładka jest osobnym okne
 
 1. Włącz `"crosshair": true` w **Preferences: Cursor Overlay Settings**.
 2. Włącz nakładkę i postaw kursor w tekście. Przerywany krzyżyk powinien przecinać się na kursorze.
-3. Jeśli jest przesunięty w pionie, ustaw `title_offset` (w punktach, może być ujemny).
+3. Domyślnie `title_offset` to `"auto"` (28 pt paska tytułu, 0 na pełnym ekranie). Jeśli krzyżyk jest przesunięty w pionie, ustaw liczbę (w punktach, może być ujemna).
 4. **Cursor Overlay: Debug Coordinates** wypisuje do konsoli Sublime współrzędne z API
    oraz listę okien Sublime z Quartz (bounds, PID, czy tytuł jest dostępny bez Nagrywania ekranu).
 

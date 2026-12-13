@@ -12,14 +12,16 @@
 	"duration_ms": 500,
 
 	// Skoki krótsze niż tyle szerokości litery (zwykłe pisanie) nie są animowane.
-	"min_distance_em": 1.0,
+	// 2.5 em pomija też ruch strzałką o jedną linię (wysokość linii to ok. 2 em).
+	"min_distance_em": 2.5,
 
 	// Powyżej tylu kursorów animowany jest tylko kursor główny.
 	"max_cursors": 10,
 
 	// Przesunięcie w pionie między układem okna Sublime a prostokątem okna z Quartz.
-	// Ustaw, jeśli krzyżyk kalibracyjny jest za wysoko lub za nisko.
-	"title_offset": 0,
+	// "auto": 28 pt (pasek tytułu macOS), 0 na pełnym ekranie.
+	// Ustaw liczbę, jeśli krzyżyk kalibracyjny jest za wysoko lub za nisko.
+	"title_offset": "auto",
 
 	// Krzyżyk kalibracyjny w miejscu, gdzie nakładka widzi kursor.
 	"crosshair": false,

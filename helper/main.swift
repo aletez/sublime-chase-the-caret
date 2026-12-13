@@ -23,8 +23,8 @@ struct Config {
     var color = NSColor(srgbRed: 1, green: 0.23, blue: 0.19, alpha: 1)
     var width: CGFloat = 10
     var duration: Double = 0.5
-    var minDistanceEm: CGFloat = 1.0
-    var titleOffset: CGFloat = 0
+    var minDistanceEm: CGFloat = 2.5
+    var titleOffset: CGFloat? = nil   // nil: automatycznie (pasek tytułu albo 0 na pełnym ekranie)
     var crosshair = false
     var onlyWhenFrontmost = true
 }
@@ -134,6 +134,7 @@ final class Overlay {
             root.frame = CGRect(origin: .zero, size: frame.size)
             crossLayer.frame = root.bounds
             CATransaction.commit()
+            window = w
             drawCrosshair(last.first)
         }
         window = w
@@ -142,7 +143,21 @@ final class Overlay {
 
     /// Współrzędne okna Sublime (y w dół) -> współrzędne warstwy (y w górę).
     func toLayer(_ p: CGPoint) -> CGPoint {
-        CGPoint(x: p.x, y: root.bounds.height - (p.y + config.titleOffset))
+        CGPoint(x: p.x, y: root.bounds.height - (p.y + titleOffset))
+    }
+
+    /// Wysokość paska tytułu okna Sublime. Zmierzone na macOS 26 / Sublime 4215: 28 pt.
+    /// Okno na pełnym ekranie (bounds równe ekranowi) nie ma paska tytułu.
+    var titleOffset: CGFloat {
+        if let manual = config.titleOffset { return manual }
+        guard let w = window else { return 28 }
+        let mainHeight = NSScreen.screens.first?.frame.height ?? 0
+        let fullScreen = NSScreen.screens.contains { s in
+            let q = CGRect(x: s.frame.minX, y: mainHeight - s.frame.maxY,
+                           width: s.frame.width, height: s.frame.height)
+            return q == w.bounds
+        }
+        return fullScreen ? 0 : 28
     }
 
     // MARK: wiadomości
@@ -189,7 +204,7 @@ final class Overlay {
         if let v = o["width"] as? Double { config.width = CGFloat(v) }
         if let v = o["duration_ms"] as? Double { config.duration = max(v, 50) / 1000 }
         if let v = o["min_distance_em"] as? Double { config.minDistanceEm = CGFloat(v) }
-        if let v = o["title_offset"] as? Double { config.titleOffset = CGFloat(v) }
+        if o.keys.contains("title_offset") { config.titleOffset = (o["title_offset"] as? Double).map { CGFloat($0) } }
         if let v = o["crosshair"] as? Bool { config.crosshair = v }
         if let v = o["only_when_frontmost"] as? Bool { config.onlyWhenFrontmost = v }
         drawCrosshair(last.first)

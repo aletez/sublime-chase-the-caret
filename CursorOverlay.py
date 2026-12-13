@@ -111,11 +111,22 @@ def send_config():
         "color": s.get("color", "#ff3b30"),
         "width": float(s.get("width", 10)),
         "duration_ms": float(s.get("duration_ms", 500)),
-        "min_distance_em": float(s.get("min_distance_em", 1.0)),
-        "title_offset": float(s.get("title_offset", 0)),
+        "min_distance_em": float(s.get("min_distance_em", 2.5)),
+        "title_offset": _optional_float(s.get("title_offset")),
         "crosshair": bool(s.get("crosshair", False)),
         "only_when_frontmost": bool(s.get("only_when_frontmost", True)),
     })
+
+
+def _optional_float(value):
+    """None albo "auto" -> None (helper liczy sam), w przeciwnym razie liczba."""
+    if value is None or value == "auto":
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        log("title_offset musi być liczbą albo \"auto\", jest: {!r}".format(value))
+        return None
 
 
 # --- kursory --------------------------------------------------------------
