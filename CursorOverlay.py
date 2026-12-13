@@ -5,6 +5,7 @@ do helpera (helper/main.swift), który dodaje położenie okna na ekranie i rysu
 """
 import json
 import os
+import time
 import subprocess
 import threading
 
@@ -24,6 +25,9 @@ _restarts = 0
 _generation = 0
 _last_sent = None
 _last_sel = None
+_paused_until = 0.0      # do tej chwili (time.monotonic) nakładka jest ukryta, np. przy scroll_lines
+_paused = False
+SCROLL_PAUSE_S = 0.4     # tyle po ostatnim scroll_lines nakładka wraca
 
 
 def settings():
@@ -188,8 +192,11 @@ def push(view):
     global _last_sent, _last_sel
     if not _enabled or not is_main_view(view):
         return
-    points = cursor_points(view)
     sel = (view.id(), tuple((r.a, r.b) for r in view.sel()))
+    if _paused:
+        _last_sel = sel   # zmiana zaznaczenia w czasie przerwy nie da ogona po powrocie
+        return
+    points = cursor_points(view)
     key = (view.id(), view.viewport_position(), tuple(tuple(p) for p in points))
     if key == _last_sent and sel == _last_sel:
         return
@@ -205,6 +212,35 @@ def push(view):
         "cursors": points,
         "scroll": not selection_changed,
     })
+
+
+def pause_for_scroll(view):
+    """Przewijanie scroll_lines: ukryj nakładkę i pokaż ją z powrotem chwilę po ostatnim
+    przewinięciu, bez animacji ogona."""
+    global _paused, _paused_until
+    _paused_until = time.monotonic() + SCROLL_PAUSE_S
+    if not _paused:
+        _paused = True
+        send({"type": "hide"})
+        sublime.set_timeout(lambda: _resume_after_scroll(_generation), int(SCROLL_PAUSE_S * 1000))
+
+
+def _resume_after_scroll(generation):
+    global _paused, _last_sent
+    if generation != _generation or not _paused:
+        return
+    left = _paused_until - time.monotonic()
+    if left > 0:
+        sublime.set_timeout(lambda: _resume_after_scroll(generation), int(left * 1000) + 10)
+        return
+    _paused = False
+    if not _enabled:
+        return
+    _last_sent = None
+    send({"type": "show"})
+    window = sublime.active_window()
+    if window is not None:
+        push(window.active_view())
 
 
 def _tick(generation):
@@ -232,7 +268,7 @@ def update_all_statuses():
 
 
 def set_enabled(on):
-    global _enabled, _generation, _restarts, _last_sent, _last_sel
+    global _enabled, _generation, _restarts, _last_sent, _last_sel, _paused
     if on == _enabled:
         return
     if on:
@@ -242,6 +278,7 @@ def set_enabled(on):
         _enabled = True
         _last_sent = None
         _last_sel = None
+        _paused = False
         send({"type": "show"})
         _generation += 1
         _tick(_generation)
@@ -347,6 +384,9 @@ class CursorOverlayDebugCommand(sublime_plugin.WindowCommand):
 
 class CursorOverlayListener(sublime_plugin.EventListener):
     def on_text_command(self, view, command_name, args):
+        if _enabled and command_name == "scroll_lines" and is_main_view(view):
+            pause_for_scroll(view)
+            return None
         # Kliknięcie myszą w tekst: punkt kliknięcia we współrzędnych okna. Helper porównuje go
         # z położeniem myszy na ekranie i sam wyznacza wysokość paska tytułu (kalibracja).
         if not _enabled or command_name != "drag_select" or not is_main_view(view):
