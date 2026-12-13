@@ -108,9 +108,10 @@ def send_config():
     s = settings()
     send({
         "type": "config",
-        "style": s.get("style", "arc"),
-        "color": s.get("color", "#5ac8fa"),
-        "width": float(s.get("width", 3)),
+        "style": s.get("style", "line"),
+        "color": s.get("color", "blue"),
+        "thickness": s.get("thickness", "thin"),
+        "sound": bool(s.get("sound", False)),
         "opacity": float(s.get("opacity", 0.6)),
         "duration_ms": float(s.get("duration_ms", 600)),
         "min_distance_em": float(s.get("min_distance_em", 2.5)),
@@ -260,13 +261,20 @@ class CursorOverlayToggleCommand(sublime_plugin.ApplicationCommand):
         return _enabled
 
 
-STYLES = [
-    ("arc", "Łuk", "cienka, półprzezroczysta linia wysoko nad tekstem"),
-    ("rainbow", "Tęcza", "tęcza stałej szerokości zakończona pikselową chmurką"),
-    ("dots", "Kropki", "łuk z kropek, jak ślady skoku"),
-    ("rings", "Kręgi", "przerywany łuk i rozchodzące się kręgi w nowym miejscu"),
-    ("brush", "Pędzel", "gruba linia, która cienieje (pierwotny styl)"),
-]
+COLOR_NAMES = [("blue", "niebieska"), ("amber", "bursztynowa"), ("pink", "różowa")]
+THICKNESS_NAMES = [("thin", "cienka"), ("thick", "gruba")]
+
+
+def style_choices():
+    """(etykieta, opis, ustawienia) dla listy wyboru stylu."""
+    choices = [("Tęcza", "tęcza stałej szerokości zakończona pikselową chmurką",
+                {"style": "rainbow"})]
+    for thickness, t_name in THICKNESS_NAMES:
+        for color, c_name in COLOR_NAMES:
+            choices.append(("Linia {}, {}".format(t_name, c_name),
+                            "biegnie łukiem, potem cienieje i skraca się od tyłu",
+                            {"style": "line", "thickness": thickness, "color": color}))
+    return choices
 
 
 class CursorOverlayChooseStyleCommand(sublime_plugin.WindowCommand):
@@ -275,26 +283,53 @@ class CursorOverlayChooseStyleCommand(sublime_plugin.WindowCommand):
 
     def run(self):
         s = settings()
-        original = s.get("style", "arc")
-        keys = [k for k, _, _ in STYLES]
-        items = [sublime.QuickPanelItem(name, details=desc, annotation=key)
-                 for key, name, desc in STYLES]
+        keys = ("style", "thickness", "color")
+        original = {k: s.get(k) for k in keys}
+        choices = style_choices()
+        items = [sublime.QuickPanelItem(label, details=desc) for label, desc, _ in choices]
         if not _enabled:
             set_enabled(True)
 
+        def apply(values):
+            for k, v in values.items():
+                s.set(k, v)   # bez zapisu: on_change wyśle config do helpera
+
         def preview(index):
             if index >= 0:
-                s.set("style", keys[index])   # bez zapisu: on_change wyśle config do helpera
+                apply(choices[index][2])
 
         def done(index):
             if index < 0:
-                s.set("style", original)
+                for k, v in original.items():
+                    if v is None:
+                        s.erase(k)
+                    else:
+                        s.set(k, v)
             else:
-                s.set("style", keys[index])
+                apply(choices[index][2])
                 sublime.save_settings(SETTINGS_FILE)
 
-        selected = keys.index(original) if original in keys else 0
+        current = {k: s.get(k) for k in keys}
+        selected = 0
+        for i, (_, _, values) in enumerate(choices):
+            if all(current.get(k) == v for k, v in values.items()):
+                selected = i
+                break
         self.window.show_quick_panel(items, done, selected_index=selected, on_highlight=preview)
+
+
+class CursorOverlayToggleSoundCommand(sublime_plugin.ApplicationCommand):
+    """Włącza i wyłącza dźwięk tęczy (dzwoneczki w locie, pyknięcie chmurki)."""
+
+    def run(self):
+        s = settings()
+        s.set("sound", not s.get("sound", False))
+        sublime.save_settings(SETTINGS_FILE)
+        sublime.status_message("Cursor Overlay: dźwięk tęczy {}".format(
+            "włączony" if s.get("sound") else "wyłączony"))
+
+    def is_checked(self):
+        return bool(settings().get("sound", False))
 
 
 class CursorOverlayDebugCommand(sublime_plugin.WindowCommand):

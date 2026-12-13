@@ -1,17 +1,18 @@
 {
 	// Styl animacji (paleta komend: "Cursor Overlay: Choose Style", z podglądem):
-	//   "arc"     cienki, półprzezroczysty łuk nad tekstem
-	//   "rainbow" mała tęcza stałej szerokości zakończona pikselową chmurką (pomija "color" i "width")
-	//   "dots"    łuk z kropek
-	//   "rings"   przerywany łuk i kręgi w nowym miejscu
-	//   "brush"   gruba linia, która cienieje
-	"style": "arc",
+	//   "line"    linia biegnie łukiem, potem cienieje i skraca się od tyłu
+	//   "rainbow" mała tęcza stałej szerokości zakończona pikselową chmurką
+	"style": "line",
 
-	// Kolor linii, #rrggbb albo #rrggbbaa.
-	"color": "#5ac8fa",
+	// Linia: "thin" albo "thick" (grubość zależy od wysokości linii tekstu).
+	"thickness": "thin",
 
-	// Grubość linii w punktach (pędzel jest ok. 2,5 raza grubszy, tęcza ma pasma ok. 0,7).
-	"width": 3,
+	// Linia: "blue", "amber" albo "pink".
+	"color": "blue",
+
+	// Tęcza: dzwoneczki w czasie lotu i pyknięcie chmurki
+	// (paleta komend: "Cursor Overlay: Toggle Rainbow Sound").
+	"sound": false,
 
 	// Krycie od 0.05 (prawie niewidoczne) do 1 (pełne).
 	"opacity": 0.6,

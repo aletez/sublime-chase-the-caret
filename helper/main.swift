@@ -5,7 +5,7 @@
 // jedna na linię. Gdy stdin się zamknie (Sublime zakończył pracę), helper kończy się sam.
 //
 // Typy wiadomości:
-//   {"type": "config", "style": "brush", "color": "#ff3b30", "width": 10, ...}
+//   {"type": "config", "style": "line", "color": "blue", "thickness": "thin", "sound": false, ...}
 //   {"type": "cursors", "pid": 123, "view": 7, "em": 8.4, "cursors": [[x, y], ...], "scroll": false}
 //   {"type": "click", "x": 120.0, "y": 340.0}   // kliknięcie myszą, współrzędne okna Sublime (kalibracja)
 //   {"type": "show"} / {"type": "hide"} / {"type": "debug"} / {"type": "quit"}
@@ -13,16 +13,25 @@
 // Punkty kursorów są we współrzędnych okna Sublime (View.text_to_window), y w dół.
 
 import AppKit
+import AVFoundation
 import QuartzCore
 
 func log(_ message: String) {
     FileHandle.standardError.write((message + "\n").data(using: .utf8)!)
 }
 
+/// Trzy kolory linii do wyboru (nazwy w ustawieniu "color").
+let lineColors: [String: NSColor] = [
+    "blue": NSColor(srgbRed: 0.35, green: 0.78, blue: 0.98, alpha: 1),
+    "amber": NSColor(srgbRed: 1.00, green: 0.70, blue: 0.20, alpha: 1),
+    "pink": NSColor(srgbRed: 1.00, green: 0.45, blue: 0.70, alpha: 1),
+]
+
 struct Config {
-    var style = "arc"
-    var color = NSColor(srgbRed: 0.35, green: 0.78, blue: 0.98, alpha: 1)
-    var width: CGFloat = 3
+    var style = "line"           // "line" albo "rainbow"
+    var color = lineColors["blue"]!
+    var thick = false            // "thickness": "thin" albo "thick"
+    var sound = false            // dźwięk tęczy
     var opacity: Float = 0.6
     var duration: Double = 0.6
     var minDistanceEm: CGFloat = 2.5
@@ -108,6 +117,77 @@ func sublimeWindow(pid: pid_t) -> WindowInfo? {
 
 func distance(_ a: CGPoint, _ b: CGPoint) -> CGFloat { hypot(b.x - a.x, b.y - a.y) }
 
+/// Dźwięk tęczy, syntetyzowany w kodzie (bez plików): dzwoneczki w czasie lotu
+/// i miękkie „pyk”, gdy chmurka się pojawia. Silnik audio startuje dopiero przy włączeniu.
+final class RainbowSound {
+    private let engine = AVAudioEngine()
+    private let player = AVAudioPlayerNode()
+    private let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1)!
+    private var ready = false
+    private var cache: [Int: AVAudioPCMBuffer] = [:]   // klucz: czas lotu w ms
+
+    func prepare() {
+        guard !ready else { return }
+        engine.attach(player)
+        engine.connect(player, to: engine.mainMixerNode, format: format)
+        engine.mainMixerNode.outputVolume = 0.5
+        do {
+            try engine.start()
+            ready = true
+        } catch {
+            log("dźwięk: nie udało się uruchomić silnika audio: \(error)")
+        }
+    }
+
+    func play(flight: Double) {
+        prepare()
+        guard ready else { return }
+        let key = Int(flight * 1000)
+        let buffer = cache[key] ?? render(flight: flight)
+        cache[key] = buffer
+        player.scheduleBuffer(buffer, at: nil, options: [], completionHandler: nil)
+        if !player.isPlaying { player.play() }
+    }
+
+    /// Cztery dzwoneczki (E6, G#6, B6, E7) rozłożone na czas lotu i „pyk” w chwili pojawienia
+    /// się chmurki. Dzwoneczek: ton podstawowy i nieharmoniczny alikwot (×2,76) z wykładniczym
+    /// wygasaniem; pyk: krótki ton opadający z ok. 900 do 250 Hz.
+    private func render(flight: Double) -> AVAudioPCMBuffer {
+        let rate = format.sampleRate
+        let popTime = flight * Overlay.popAt
+        let total = popTime + 0.45
+        let frames = AVAudioFrameCount(total * rate)
+        let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames)!
+        buffer.frameLength = frames
+        let out = buffer.floatChannelData![0]
+        for i in 0..<Int(frames) { out[i] = 0 }
+
+        let notes: [Double] = [1318.5, 1661.2, 1975.5, 2637.0]
+        for (n, f) in notes.enumerated() {
+            let start = Int(popTime * Double(n) / Double(notes.count) * rate)
+            let length = Int(0.35 * rate)
+            for i in 0..<length where start + i < Int(frames) {
+                let t = Double(i) / rate
+                let env = exp(-t * 11) * min(t / 0.002, 1)   // 2 ms narastania, bez trzasku
+                let v = 0.6 * sin(2 * .pi * f * t) + 0.25 * sin(2 * .pi * f * 2.76 * t) * exp(-t * 20)
+                out[start + i] += Float(0.16 * env * v)
+            }
+        }
+
+        let popStart = Int(popTime * rate)
+        let popLength = Int(0.07 * rate)
+        var phase = 0.0
+        for i in 0..<popLength where popStart + i < Int(frames) {
+            let t = Double(i) / rate
+            let f = 250 + 650 * exp(-t * 60)
+            phase += 2 * .pi * f / rate
+            let env = exp(-t * 55) * min(t / 0.001, 1)
+            out[popStart + i] += Float(0.35 * env * sin(phase))
+        }
+        return buffer
+    }
+}
+
 /// Ostatnie próbki przesunięcia, osobno dla okna i pełnego ekranu; wynik to mediana.
 struct Calibration {
     private var samples: [Bool: [CGFloat]] = [:]
@@ -128,6 +208,7 @@ struct Calibration {
 
 final class Overlay {
     var calibration = Calibration()
+    let sound = RainbowSound()
     var lineHeight: CGFloat = 20   // wysokość linii tekstu w punktach, z wtyczki
     let panel: NSPanel
     let root = CALayer()
@@ -286,8 +367,9 @@ final class Overlay {
 
     func applyConfig(_ o: [String: Any]) {
         if let v = o["style"] as? String { config.style = v }
-        if let v = o["color"] as? String, let c = parseColor(v) { config.color = c }
-        if let v = o["width"] as? Double { config.width = CGFloat(v) }
+        if let v = o["color"] as? String, let c = lineColors[v] ?? parseColor(v) { config.color = c }
+        if let v = o["thickness"] as? String { config.thick = (v == "thick") }
+        if let v = o["sound"] as? Bool { config.sound = v; if v { sound.prepare() } }
         if let v = o["opacity"] as? Double { config.opacity = Float(min(max(v, 0.05), 1)) }
         if let v = o["duration_ms"] as? Double { config.duration = max(v, 50) / 1000 }
         if let v = o["min_distance_em"] as? Double { config.minDistanceEm = CGFloat(v) }
@@ -329,19 +411,19 @@ final class Overlay {
         guard animate, panel.isVisible else { return }
         let threshold = config.minDistanceEm * max(em, 1)
         let many = points.count > 1
+        var played = false
         for (from, to) in pair(previous: previous, next: points) {
-            guard let from = from else {
-                ringsAt(toLayer(to))
-                continue
-            }
-            if distance(from, to) < threshold { continue }   // zwykłe pisanie: bez animacji
+            // bez poprzedniego miejsca (nowy widok, nowy kursor) nic nie rysujemy
+            guard let from = from, distance(from, to) >= threshold else { continue }
             let a = toLayer(from), b = toLayer(to)
-            switch config.style {
-            case "rings": rings(from: a, to: b)
-            case "brush": brush(from: a, to: b, thin: many)
-            case "rainbow": rainbow(from: a, to: b, thin: many)
-            case "dots": dots(from: a, to: b)
-            default: arc(from: a, to: b, thin: many)
+            if config.style == "rainbow" {
+                rainbow(from: a, to: b)
+                if config.sound && !played {   // jeden dźwięk na skok, nawet przy wielu kursorach
+                    sound.play(flight: config.duration * 0.35)
+                    played = true
+                }
+            } else {
+                line(from: a, to: b, many: many)
             }
         }
     }
@@ -354,34 +436,44 @@ final class Overlay {
     }
 
     /// Kierunek i wysokość łuku (współrzędne warstwy, y w górę).
-    /// Skok głównie w poziomie: łuk zawsze w górę, ponad wierszem, i wysoki także przy
-    /// krótkim skoku (co najmniej ok. 1,2 linii), żeby nie wyglądał jak przekreślenie.
-    /// Skok głównie w pionie: łuk w prawo, żeby był widoczny, a nie zlewał się z kursorem.
+    /// Skok głównie w poziomie: łuk w górę, ponad wierszem, co najmniej 1,2 linii także przy
+    /// krótkim skoku (żeby nie wyglądał jak przekreślenie), najwyżej 2,5 linii przy dalekim.
+    /// Skok głównie w pionie: łuk w prawo, żeby był widoczny.
     func bulge(from a: CGPoint, to b: CGPoint) -> CGVector {
         let dx = b.x - a.x, dy = b.y - a.y
         let d = max(hypot(dx, dy), 1)
-        // wysokość łuku: 1,2 linii przy krótkich skokach, najwyżej 2,5 linii przy dalekich,
-        // żeby długi łuk nie wychodził daleko poza tekst (np. na pasek zakładek)
         if abs(dx) >= abs(dy) {
-            let h = min(max(lineHeight * 1.2, d * 0.2), lineHeight * 2.5)
-            return CGVector(dx: 0, dy: h)
+            return CGVector(dx: 0, dy: min(max(lineHeight * 1.2, d * 0.2), lineHeight * 2.5))
         }
-        let h = min(max(lineHeight * 1.5, d * 0.2), lineHeight * 3)
-        return CGVector(dx: h, dy: 0)
+        return CGVector(dx: min(max(lineHeight * 1.5, d * 0.2), lineHeight * 3), dy: 0)
     }
 
-    /// Łuk (krzywa kwadratowa) z wierzchołkiem przesuniętym o bulge; shift przesuwa całość
-    /// równolegle (pasma tęczy).
-    func arcPath(from a: CGPoint, to b: CGPoint, bulge v: CGVector, shift: CGFloat = 0) -> CGPath {
-        let len = max(hypot(v.dx, v.dy), 1)
-        let n = CGVector(dx: v.dx / len * shift, dy: v.dy / len * shift)
-        let a2 = CGPoint(x: a.x + n.dx, y: a.y + n.dy), b2 = CGPoint(x: b.x + n.dx, y: b.y + n.dy)
-        let mid = CGPoint(x: (a2.x + b2.x) / 2, y: (a2.y + b2.y) / 2)
-        // wierzchołek krzywej kwadratowej leży w połowie drogi do punktu kontrolnego
-        let control = CGPoint(x: mid.x + v.dx * 2, y: mid.y + v.dy * 2)
+    /// Punkty łuku (krzywa kwadratowa z wierzchołkiem przesuniętym o bulge), przesunięte
+    /// o `offset` wzdłuż normalnej w każdym punkcie. Dzięki temu pasma tęczy są równoległe
+    /// i tęcza ma tę samą szerokość na całej długości, także na stromych końcach.
+    func arcPoints(from a: CGPoint, to b: CGPoint, bulge v: CGVector, offset: CGFloat = 0,
+                   samples: Int = 48) -> [CGPoint] {
+        let c = CGPoint(x: (a.x + b.x) / 2 + v.dx * 2, y: (a.y + b.y) / 2 + v.dy * 2)
+        var pts: [CGPoint] = []
+        for i in 0...samples {
+            let t = CGFloat(i) / CGFloat(samples), u = 1 - t
+            let p = CGPoint(x: u * u * a.x + 2 * u * t * c.x + t * t * b.x,
+                            y: u * u * a.y + 2 * u * t * c.y + t * t * b.y)
+            // pochodna krzywej kwadratowej -> styczna -> normalna
+            let tx = 2 * u * (c.x - a.x) + 2 * t * (b.x - c.x)
+            let ty = 2 * u * (c.y - a.y) + 2 * t * (b.y - c.y)
+            let len = max(hypot(tx, ty), 0.0001)
+            // normalna po stronie wypukłej łuku (tam, gdzie wskazuje bulge)
+            var nx = -ty / len, ny = tx / len
+            if nx * v.dx + ny * v.dy < 0 { nx = -nx; ny = -ny }
+            pts.append(CGPoint(x: p.x + nx * offset, y: p.y + ny * offset))
+        }
+        return pts
+    }
+
+    func pathThrough(_ pts: [CGPoint]) -> CGPath {
         let path = CGMutablePath()
-        path.move(to: a2)
-        path.addQuadCurve(to: b2, control: control)
+        path.addLines(between: pts)
         return path
     }
 
@@ -406,10 +498,17 @@ final class Overlay {
         return layer
     }
 
-    /// Wspólna animacja linii: szybko „rysuje się” od starego miejsca do nowego,
-    /// a potem zwija się w stronę nowego kursora i blednie.
-    func animateTrail(_ layer: CAShapeLayer, delay: Double = 0) {
-        let draw = config.duration * 0.35, fade = config.duration * 0.65
+    /// Linia: szybko biegnie łukiem od starego miejsca do nowego, a potem równocześnie
+    /// cienieje i skraca się od tyłu, aż zniknie w nowym miejscu kursora.
+    /// Dwie grubości ("thin" / "thick", zależne od wysokości linii) i trzy kolory.
+    func line(from a: CGPoint, to b: CGPoint, many: Bool) {
+        var width = lineHeight * (config.thick ? 0.38 : 0.15)
+        if many { width *= 0.7 }
+        width = max(width, 1.5)
+        let pts = arcPoints(from: a, to: b, bulge: bulge(from: a, to: b))
+        let layer = strokeLayer(pathThrough(pts), color: config.color.cgColor, width: width)
+        let draw = config.duration * 0.35, shrink = config.duration * 0.65
+
         let grow = CABasicAnimation(keyPath: "strokeEnd")
         grow.fromValue = 0
         grow.toValue = 1
@@ -421,35 +520,35 @@ final class Overlay {
         tail.fromValue = 0
         tail.toValue = 1
         tail.beginTime = draw
-        tail.duration = fade
+        tail.duration = shrink
         tail.fillMode = .backwards
         tail.timingFunction = CAMediaTimingFunction(name: .easeIn)
 
-        let alpha = CAKeyframeAnimation(keyPath: "opacity")
-        alpha.values = [config.opacity, config.opacity, 0]
-        alpha.keyTimes = [0, NSNumber(value: draw / (draw + fade) + 0.1), 1]
+        let thin = CABasicAnimation(keyPath: "lineWidth")
+        thin.fromValue = width
+        thin.toValue = 0
+        thin.beginTime = draw
+        thin.duration = shrink
+        thin.fillMode = .backwards
+        thin.timingFunction = CAMediaTimingFunction(name: .easeIn)
+
+        let alpha = CABasicAnimation(keyPath: "opacity")
+        alpha.fromValue = config.opacity
+        alpha.toValue = config.opacity
 
         let group = CAAnimationGroup()
-        group.animations = [grow, tail, alpha]
-        group.duration = draw + fade
-        group.beginTime = CACurrentMediaTime() + delay
-        group.fillMode = .backwards
-        layer.add(group, forKey: "trail")
-        addTemporary(layer, lifetime: delay + draw + fade)
+        group.animations = [grow, tail, thin, alpha]
+        alpha.duration = draw + shrink
+        group.duration = draw + shrink
+        layer.add(group, forKey: "line")
+        addTemporary(layer, lifetime: draw + shrink)
     }
 
-    /// Łuk: cienka, półprzezroczysta linia wysoko nad tekstem.
-    func arc(from a: CGPoint, to b: CGPoint, thin: Bool) {
-        let w = thin ? max(config.width * 0.6, 1) : config.width
-        let layer = strokeLayer(arcPath(from: a, to: b, bulge: bulge(from: a, to: b)),
-                                color: config.color.cgColor, width: w)
-        animateTrail(layer)
-    }
-
-    /// Mała tęcza: sześć pasm stałej szerokości biegnie łukiem od starego miejsca do nowego
-    /// i kończy się pikselową chmurką, która „pyka”, gdy tęcza do niej dociera. Nie zwija się ani nie cienieje: cała gaśnie naraz.
+    /// Mała tęcza: sześć równoległych pasm (stała szerokość na całej długości) biegnie łukiem
+    /// od starego miejsca do nowego i kończy się pikselową chmurką, która „pyka”, gdy tęcza
+    /// do niej dociera. Tęcza się nie zwija ani nie cienieje: gaśnie cała naraz.
     /// Kolor i grubość z ustawień są pomijane (szerokość zależy tylko od wysokości linii).
-    func rainbow(from a: CGPoint, to b: CGPoint, thin: Bool) {
+    func rainbow(from a: CGPoint, to b: CGPoint) {
         let colors: [(CGFloat, CGFloat, CGFloat)] = [
             (1.00, 0.23, 0.19), (1.00, 0.58, 0.00), (1.00, 0.84, 0.04),
             (0.20, 0.78, 0.35), (0.04, 0.52, 1.00), (0.69, 0.32, 0.87),
@@ -459,8 +558,8 @@ final class Overlay {
         let draw = config.duration * 0.35, fade = config.duration * 0.65
         for (i, c) in colors.enumerated() {
             // czerwony na zewnątrz łuku, fiolet w środku, jak w prawdziwej tęczy
-            let shift = CGFloat(colors.count - 1 - i) * band - CGFloat(colors.count - 1) * band / 2
-            let layer = strokeLayer(arcPath(from: a, to: b, bulge: v, shift: shift),
+            let offset = (CGFloat(colors.count - 1) / 2 - CGFloat(i)) * band
+            let layer = strokeLayer(pathThrough(arcPoints(from: a, to: b, bulge: v, offset: offset)),
                                     color: NSColor(srgbRed: c.0, green: c.1, blue: c.2, alpha: 1).cgColor,
                                     width: band + 0.5)   // +0,5 pt: pasma bez szczelin
             layer.lineCap = .butt
@@ -480,10 +579,9 @@ final class Overlay {
     }
 
     /// Krycie: pełne (wg ustawień) przez rysowanie i chwilę po nim, potem do zera.
-    func holdThenFade(draw: Double, fade: Double, peak: Float? = nil) -> CAKeyframeAnimation {
+    func holdThenFade(draw: Double, fade: Double) -> CAKeyframeAnimation {
         let alpha = CAKeyframeAnimation(keyPath: "opacity")
-        let top = peak ?? config.opacity
-        alpha.values = [top, top, 0]
+        alpha.values = [config.opacity, config.opacity, 0]
         alpha.keyTimes = [0, NSNumber(value: (draw + fade * 0.3) / (draw + fade)), 1]
         return alpha
     }
@@ -526,6 +624,8 @@ final class Overlay {
                        provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
     }()
 
+    /// Chmurka pojawia się, gdy tęcza dociera do nowego miejsca (moment „pyknięcia”),
+    /// i gaśnie razem z tęczą.
     func cloud(at p: CGPoint, draw: Double, fade: Double) {
         guard let image = Overlay.cloudImage else { return }
         let px = max((lineHeight / 8).rounded(), 2)   // jeden piksel chmurki w punktach
@@ -536,8 +636,7 @@ final class Overlay {
         layer.contents = image
         layer.magnificationFilter = .nearest   // ostre piksele
         layer.opacity = 0
-        // chmurka pojawia się, gdy tęcza dociera do nowego miejsca, i gaśnie razem z nią
-        let start = draw * 0.8, life = draw + fade - start
+        let start = draw * Overlay.popAt, life = draw + fade - start
         let pop = CAKeyframeAnimation(keyPath: "transform.scale")
         pop.values = [0.4, 1.15, 1]
         pop.keyTimes = [0, 0.6, 1]
@@ -556,67 +655,8 @@ final class Overlay {
         addTemporary(layer, lifetime: start + life)
     }
 
-    /// Kropki: łuk z okrągłych kropek, jak ślady skoku.
-    func dots(from a: CGPoint, to b: CGPoint) {
-        let size = max(config.width * 1.4, 3)
-        let layer = strokeLayer(arcPath(from: a, to: b, bulge: bulge(from: a, to: b)),
-                                color: config.color.cgColor, width: size)
-        layer.lineDashPattern = [0.01, NSNumber(value: Double(size * 2.6))]
-        animateTrail(layer)
-    }
-
-    /// Pociągnięcie pędzlem: gruba linia, która cienieje (pierwotny styl), teraz też po łuku.
-    func brush(from a: CGPoint, to b: CGPoint, thin: Bool) {
-        let width = (thin ? 0.6 : 1) * max(config.width * 2.5, 4)
-        let layer = strokeLayer(arcPath(from: a, to: b, bulge: bulge(from: a, to: b)),
-                                color: config.color.cgColor, width: width)
-        layer.lineWidth = 0
-        let thinning = CABasicAnimation(keyPath: "lineWidth")
-        thinning.fromValue = width
-        thinning.toValue = 0
-        thinning.beginTime = CACurrentMediaTime() + config.duration * 0.35
-        thinning.duration = config.duration * 0.65
-        thinning.fillMode = .backwards
-        layer.add(thinning, forKey: "thin")
-        animateTrail(layer)
-    }
-
-    /// Kręgi: cienka przerywana linia od starego miejsca, kręgi w nowym.
-    func rings(from a: CGPoint, to b: CGPoint) {
-        let line = strokeLayer(arcPath(from: a, to: b, bulge: bulge(from: a, to: b)),
-                               color: config.color.cgColor, width: max(config.width / 2, 1.5))
-        line.lineDashPattern = [6, 5]
-        animateTrail(line)
-        ringsAt(b)
-    }
-
-    func ringsAt(_ p: CGPoint) {
-        let radius = max(lineHeight * 0.6, 8)
-        for i in 0..<3 {
-            let ring = CAShapeLayer()
-            ring.frame = CGRect(x: p.x - radius, y: p.y - radius, width: radius * 2, height: radius * 2)
-            ring.path = CGPath(ellipseIn: ring.bounds, transform: nil)
-            ring.fillColor = nil
-            ring.strokeColor = config.color.cgColor
-            ring.lineWidth = 2
-            ring.opacity = 0
-
-            let scale = CABasicAnimation(keyPath: "transform.scale")
-            scale.fromValue = 0.3
-            scale.toValue = 2
-            let fade = CABasicAnimation(keyPath: "opacity")
-            fade.fromValue = config.opacity
-            fade.toValue = 0
-            let group = CAAnimationGroup()
-            group.animations = [scale, fade]
-            group.duration = config.duration
-            group.beginTime = CACurrentMediaTime() + Double(i) * 0.12
-            group.fillMode = .backwards
-            group.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            ring.add(group, forKey: "ring")
-            addTemporary(ring, lifetime: config.duration + Double(i) * 0.12)
-        }
-    }
+    /// Ułamek czasu lotu, w którym chmurka „pyka” (dźwięk pyknięcia gra w tej samej chwili).
+    static let popAt = 0.8
 
     /// Krzyżyk do kalibracji (ustawienie "crosshair"): pokazuje, gdzie nakładka widzi kursor.
     func drawCrosshair(_ point: CGPoint?) {

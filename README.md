@@ -2,11 +2,15 @@
 
 Nakładka, która przyciąga wzrok do kursora tekstowego podczas udostępniania ekranu.
 Każdy skok kursora rysuje łuk od poprzedniego miejsca do nowego, ponad wierszem przy skokach
-w poziomie i z boku przy skokach w pionie. Style: cienki półprzezroczysty łuk (`arc`, domyślny),
-mała tęcza (`rainbow`), kropki (`dots`), kręgi (`rings`) i gruby, cieniejący pędzel (`brush`).
-Styl wybierasz z palety komend: **Cursor Overlay: Choose Style** (podgląd na żywo).
+w poziomie i z boku przy skokach w pionie. Dwa style:
 
-Stan: **prototyp (etap 1 planu)**, jeszcze nie testowany na Macu.
+- **linia** (`line`, domyślny): biegnie łukiem, potem cienieje i skraca się od tyłu;
+  dwie grubości (`thin`, `thick`) i trzy kolory (`blue`, `amber`, `pink`),
+- **tęcza** (`rainbow`): sześć pasm stałej szerokości zakończonych pikselową chmurką;
+  opcjonalny dźwięk (dzwoneczki w locie i pyknięcie chmurki), syntetyzowany w helperze.
+
+Styl wybierasz z palety komend: **Cursor Overlay: Choose Style** (podgląd na żywo),
+dźwięk włączasz przez **Cursor Overlay: Toggle Rainbow Sound**.
 
 ## Jak to działa
 
