@@ -1,4 +1,4 @@
-// Cursor Overlay helper (macOS).
+// Chase the Caret helper (macOS).
 //
 // A transparent window above the Sublime Text window that lets clicks through and draws
 // the link between the previous and the new cursor position. JSON messages arrive on stdin,

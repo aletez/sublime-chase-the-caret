@@ -3,5 +3,5 @@
 set -e
 cd "$(dirname "$0")"
 mkdir -p bin
-swiftc -O -o bin/cursor-overlay-helper main.swift -framework AppKit -framework QuartzCore
-echo "Built: $(pwd)/bin/cursor-overlay-helper"
+swiftc -O -o bin/chase-the-caret-helper main.swift -framework AppKit -framework QuartzCore
+echo "Built: $(pwd)/bin/chase-the-caret-helper"

@@ -1,4 +1,4 @@
-"""Cursor Overlay: an overlay that draws attention to the text cursor during screen sharing (macOS).
+"""Chase the Caret: an overlay that draws attention to the text cursor during screen sharing (macOS).
 
 The plugin computes cursor positions in window coordinates (View.text_to_window) and sends
 them to the helper (helper/main.swift), which adds the window's position on screen and draws
@@ -14,9 +14,9 @@ import sublime
 import sublime_plugin
 
 PKG_DIR = os.path.dirname(os.path.abspath(__file__))
-HELPER_PATH = os.path.join(PKG_DIR, "helper", "bin", "cursor-overlay-helper")
-SETTINGS_FILE = "CursorOverlay.sublime-settings"
-STATUS_KEY = "cursor_overlay"
+HELPER_PATH = os.path.join(PKG_DIR, "helper", "bin", "chase-the-caret-helper")
+SETTINGS_FILE = "ChaseTheCaret.sublime-settings"
+STATUS_KEY = "chase_the_caret"
 POLL_MS = 50
 MAX_RESTARTS = 3
 
@@ -36,7 +36,7 @@ def settings():
 
 
 def log(message):
-    print("[CursorOverlay] " + message)
+    print("[ChaseTheCaret] " + message)
 
 
 # --- helper ---------------------------------------------------------------
@@ -55,7 +55,7 @@ def start_helper():
     if helper_running():
         return True
     if sublime.platform() != "osx":
-        sublime.error_message("Cursor Overlay works only on macOS.")
+        sublime.error_message("Chase the Caret works only on macOS.")
         return False
     if not os.path.exists(HELPER_PATH):
         sublime.error_message(
@@ -348,7 +348,7 @@ def update_status(view):
     if view is None:
         return
     if _enabled:
-        view.set_status(STATUS_KEY, "Cursor Jump: " + current_style()["name"])
+        view.set_status(STATUS_KEY, "Caret trail: " + current_style()["name"])
     else:
         view.erase_status(STATUS_KEY)
 
@@ -383,7 +383,7 @@ def set_enabled(on):
 
 # --- commands and events -------------------------------------------------
 
-class CursorOverlayToggleCommand(sublime_plugin.ApplicationCommand):
+class ChaseTheCaretToggleCommand(sublime_plugin.ApplicationCommand):
     def run(self, enable=None):
         set_enabled(not _enabled if enable is None else bool(enable))
 
@@ -394,7 +394,7 @@ class CursorOverlayToggleCommand(sublime_plugin.ApplicationCommand):
 KIND_NAMES = {"line": "line", "rainbow": "rainbow"}
 
 
-class CursorOverlayChooseStyleCommand(sublime_plugin.WindowCommand):
+class ChaseTheCaretChooseStyleCommand(sublime_plugin.WindowCommand):
     """Choose a style by name (built-in and user styles) with live preview: moving through
     the list changes the style at once, Enter saves it, Esc restores the previous one.
     Jump the cursor around while choosing to see the animation."""
@@ -404,7 +404,7 @@ class CursorOverlayChooseStyleCommand(sublime_plugin.WindowCommand):
         original = s.get("style", "")
         styles = all_styles()
         if not styles:
-            sublime.status_message("Cursor Overlay: no styles in the settings")
+            sublime.status_message("Chase the Caret: no styles in the settings")
             return
         names = [e["name"] for e in styles]
         user = {str(e.get("name", "")).lower() for e in s.get("user_styles", []) if isinstance(e, dict)}
@@ -433,7 +433,7 @@ class CursorOverlayChooseStyleCommand(sublime_plugin.WindowCommand):
         self.window.show_quick_panel(items, done, selected_index=selected, on_highlight=preview)
 
 
-class CursorOverlayDebugCommand(sublime_plugin.WindowCommand):
+class ChaseTheCaretDebugCommand(sublime_plugin.WindowCommand):
     """Prints coordinate calibration data to the console (spike A of the plan)."""
 
     def run(self):
@@ -455,7 +455,7 @@ class CursorOverlayDebugCommand(sublime_plugin.WindowCommand):
             send({"type": "debug"})
 
 
-class CursorOverlayListener(sublime_plugin.EventListener):
+class ChaseTheCaretListener(sublime_plugin.EventListener):
     def on_text_command(self, view, command_name, args):
         if _enabled and is_scroll_command(command_name) and is_main_view(view):
             pause_for_scroll(view)

@@ -1,8 +1,8 @@
-# Cursor Overlay for Sublime Text (macOS)
+# Chase the Caret for Sublime Text (macOS)
 
 [Wersja polska](README.pl.md)
 
-When you share your screen, viewers easily lose track of the text cursor. Cursor Overlay
+When you share your screen, viewers easily lose track of the text cursor. Chase the Caret
 animates every cursor jump in Sublime Text: a short arc flies from the old position to the
 new one, lands with a small effect and, optionally, a sound. Typing and moving one line with
 the arrow keys are not animated.
@@ -21,14 +21,14 @@ the arrow keys are not animated.
    ./helper/build.sh
    ```
 
-2. Link the repository into Sublime's `Packages` folder as a package named `CursorOverlay`:
+2. Link the repository into Sublime's `Packages` folder as a package named `ChaseTheCaret`:
 
    ```sh
-   ln -s "$(pwd)" ~/Library/Application\ Support/Sublime\ Text/Packages/CursorOverlay
+   ln -s "$(pwd)" ~/Library/Application\ Support/Sublime\ Text/Packages/ChaseTheCaret
    ```
 
-3. In Sublime, run **Cursor Overlay: Toggle** from the Command Palette. The status bar shows
-   "Cursor Jump: <style name>" while the overlay is on.
+3. In Sublime, run **Chase the Caret: Toggle** from the Command Palette. The status bar shows
+   "Caret trail: <style name>" while the overlay is on.
 
 Share the **whole screen**, not just the Sublime window: the overlay is a separate window.
 
@@ -36,10 +36,10 @@ Share the **whole screen**, not just the Sublime window: the overlay is a separa
 
 | Command | What it does |
 |---|---|
-| Cursor Overlay: Toggle | Turns the overlay on and off. |
-| Cursor Overlay: Choose Style | Lists all styles, built-in and your own. Moving through the list previews the style at once; Enter saves it, Esc goes back. |
-| Cursor Overlay: Debug Coordinates | Prints coordinate data to the console, for troubleshooting. |
-| Preferences: Cursor Overlay Settings | Opens the default and user settings side by side. |
+| Chase the Caret: Toggle | Turns the overlay on and off. |
+| Chase the Caret: Choose Style | Lists all styles, built-in and your own. Moving through the list previews the style at once; Enter saves it, Esc goes back. |
+| Chase the Caret: Debug Coordinates | Prints coordinate data to the console, for troubleshooting. |
+| Preferences: Chase the Caret Settings | Opens the default and user settings side by side. |
 
 ## Styles
 
@@ -105,7 +105,7 @@ at once, the sound repeats up to four times, each time a third higher.
 
 ## How it works
 
-- `CursorOverlay.py` (the plugin) computes the cursor centres in window coordinates with
+- `ChaseTheCaret.py` (the plugin) computes the cursor centres in window coordinates with
   `View.text_to_window`, scales them by `ui_scale`, and sends them to the helper as JSON,
   one message per line, on its stdin. It sends the selected style with all its parameters too.
 - `helper/main.swift` (the helper) finds the Sublime window with `CGWindowListCopyWindowInfo`,
@@ -122,7 +122,7 @@ at once, the sound repeats up to four times, each time a third higher.
   calibrate. If it is still off, turn on `"crosshair": true`, then set `title_offset` to a
   number of points (it can be negative) until the crosshair crosses the cursor.
 - **Nothing is drawn after you change the plugin.** Sublime reloads the plugin and turns the
-  overlay off. Run **Cursor Overlay: Toggle** again.
+  overlay off. Run **Chase the Caret: Toggle** again.
 - **You rebuilt the helper.** Toggle the overlay off and on; that restarts the helper.
 - **`ui_scale` changed.** Restart Sublime; the plugin reads `ui_scale` once, at startup.
 

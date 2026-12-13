@@ -1,6 +1,6 @@
 {
 	// Name of the animation style. Pick it in the Command Palette with
-	// "Cursor Overlay: Choose Style" (live preview). Names come from "styles" and "user_styles".
+	// "Chase the Caret: Choose Style" (live preview). Names come from "styles" and "user_styles".
 	"style": "Line",
 
 	// Built-in styles. To change one or make your own, copy an entry into "user_styles"
