@@ -108,17 +108,95 @@ def stop_helper():
         proc.kill()
 
 
+# Wartości, których brakuje we wpisie stylu (np. w stylu użytkownika), według rodzaju.
+STYLE_DEFAULTS = {
+    "line": {
+        "color": "#5ac8fa", "width": 3, "opacity": 0.4,
+        "draw_ms": 140, "vanish_ms": 130,
+        "thin_out": True, "shrink_from_tail": True, "fade_out": False,
+        "landing": "rings", "sound": "none",
+        "arc_height": 0.2, "arc_min_lines": 1.2, "arc_max_lines": 2.5,
+        "side_height": 0.2, "side_min_lines": 1.5, "side_max_lines": 3,
+    },
+    "rainbow": {
+        "opacity": 0.4, "vanish_ms": 260, "landing": "cloud", "sound": "none",
+        "arc_height": 0.2, "arc_min_lines": 1.2, "arc_max_lines": 2.5,
+        "side_height": 0.2, "side_min_lines": 1.5, "side_max_lines": 3,
+    },
+}
+
+
+def all_styles():
+    """Style do wyboru: najpierw wbudowane ("styles"), potem użytkownika ("user_styles").
+    Styl użytkownika o tej samej nazwie zastępuje wbudowany na jego miejscu."""
+    s = settings()
+    result = []
+    for entry in list(s.get("styles", [])) + list(s.get("user_styles", [])):
+        if not isinstance(entry, dict) or not entry.get("name"):
+            continue
+        name = str(entry["name"])
+        for i, existing in enumerate(result):
+            if existing["name"].lower() == name.lower():
+                result[i] = entry
+                break
+        else:
+            result.append(entry)
+    return result
+
+
+def current_style():
+    """Wpis wybranego stylu ("style" to nazwa), uzupełniony wartościami domyślnymi rodzaju."""
+    styles = all_styles()
+    wanted = str(settings().get("style", "")).lower()
+    entry = next((e for e in styles if e["name"].lower() == wanted), None)
+    if entry is None:
+        # starsze ustawienia: "style": "line" / "rainbow" oznaczało rodzaj
+        entry = next((e for e in styles if e.get("kind") == wanted), None)
+    if entry is None:
+        if wanted:
+            log("nie ma stylu o nazwie {!r}, używam pierwszego".format(settings().get("style")))
+        entry = styles[0] if styles else {"name": "Line", "kind": "line"}
+    kind = entry.get("kind", "line")
+    if kind not in STYLE_DEFAULTS:
+        log("nieznany rodzaj {!r} w stylu {!r}, używam \"line\"".format(kind, entry["name"]))
+        kind = "line"
+    style = dict(STYLE_DEFAULTS[kind])
+    style.update(entry)
+    style["kind"] = kind
+    # starsze klucze: "landing_rings": true/false, "sound": true/false
+    if "landing" not in entry and "landing_rings" in entry:
+        style["landing"] = "rings" if entry["landing_rings"] else "none"
+    if style.get("landing") in (False, None):
+        style["landing"] = "none"
+    if style.get("sound") is True:
+        style["sound"] = "chimes" if kind == "rainbow" else "cartoon"
+    if style.get("sound") in (False, None):
+        style["sound"] = "none"
+    return style
+
+
 def send_config():
     s = settings()
+    st = current_style()
     send({
         "type": "config",
-        "style": s.get("style", "line"),
-        "color": s.get("color", "#5ac8fa"),
-        "width": float(s.get("width", 3)) * _ui_scale,
-        "sound": bool(s.get("sound", False)),
-        "landing_rings": bool(s.get("landing_rings", True)),
-        "opacity": float(s.get("opacity", 0.4)),
-        "duration_ms": float(s.get("duration_ms", 400)),
+        "kind": st["kind"],
+        "color": st.get("color", "#5ac8fa"),
+        "width": float(st.get("width", 3)) * _ui_scale,
+        "sound": str(st["sound"]),
+        "landing": str(st["landing"]),
+        "opacity": float(st["opacity"]),
+        "draw_ms": float(st.get("draw_ms", 140)),
+        "vanish_ms": float(st["vanish_ms"]),
+        "thin_out": bool(st.get("thin_out", False)),
+        "shrink_from_tail": bool(st.get("shrink_from_tail", False)),
+        "fade_out": bool(st.get("fade_out", False)),
+        "arc_height": float(st["arc_height"]),
+        "arc_min_lines": float(st["arc_min_lines"]),
+        "arc_max_lines": float(st["arc_max_lines"]),
+        "side_height": float(st["side_height"]),
+        "side_min_lines": float(st["side_min_lines"]),
+        "side_max_lines": float(st["side_max_lines"]),
         "min_distance_em": float(s.get("min_distance_em", 2.5)),
         "title_offset": _optional_float(s.get("title_offset")),
         "crosshair": bool(s.get("crosshair", False)),
@@ -307,65 +385,46 @@ class CursorOverlayToggleCommand(sublime_plugin.ApplicationCommand):
         return _enabled
 
 
-STYLES = [
-    ("rainbow", "Tęcza", "tęcza stałej szerokości zakończona pikselową chmurką"),
-    ("line", "Linia", "biegnie łukiem, potem cienieje i skraca się od tyłu (kolor i grubość w ustawieniach)"),
-]
+KIND_NAMES = {"line": "linia", "rainbow": "tęcza"}
 
 
 class CursorOverlayChooseStyleCommand(sublime_plugin.WindowCommand):
-    """Wybór stylu z podglądem: przesuwanie po liście od razu zmienia styl, Enter zapisuje,
-    Esc przywraca poprzedni. Podczas wyboru przeskakuj kursorem, żeby zobaczyć animację."""
+    """Wybór stylu po nazwie (wbudowane i użytkownika) z podglądem: przesuwanie po liście
+    od razu zmienia styl, Enter zapisuje, Esc przywraca poprzedni. Podczas wyboru
+    przeskakuj kursorem, żeby zobaczyć animację."""
 
     def run(self):
         s = settings()
-        original = s.get("style", "line")
-        keys = [k for k, _, _ in STYLES]
-        items = [sublime.QuickPanelItem(name, details=desc) for _, name, desc in STYLES]
+        original = s.get("style", "")
+        styles = all_styles()
+        if not styles:
+            sublime.status_message("Cursor Overlay: brak stylów w ustawieniach")
+            return
+        names = [e["name"] for e in styles]
+        user = {str(e.get("name", "")).lower() for e in s.get("user_styles", []) if isinstance(e, dict)}
+        items = []
+        for e in styles:
+            kind = KIND_NAMES.get(e.get("kind", "line"), e.get("kind", ""))
+            annotation = "własny" if e["name"].lower() in user else ""
+            items.append(sublime.QuickPanelItem(e["name"], details=e.get("description", ""),
+                                                annotation=" · ".join(x for x in (kind, annotation) if x)))
         if not _enabled:
             set_enabled(True)
 
         def preview(index):
             if index >= 0:
-                s.set("style", keys[index])   # bez zapisu: on_change wyśle config do helpera
+                s.set("style", names[index])   # bez zapisu: on_change wyśle config do helpera
 
         def done(index):
             if index < 0:
                 s.set("style", original)
             else:
-                s.set("style", keys[index])
+                s.set("style", names[index])
                 sublime.save_settings(SETTINGS_FILE)
 
-        selected = keys.index(original) if original in keys else 0
+        current = current_style()["name"].lower()
+        selected = next((i for i, n in enumerate(names) if n.lower() == current), 0)
         self.window.show_quick_panel(items, done, selected_index=selected, on_highlight=preview)
-
-
-class CursorOverlayToggleLandingRingsCommand(sublime_plugin.ApplicationCommand):
-    """Włącza i wyłącza kręgi w miejscu, gdzie ląduje linia."""
-
-    def run(self):
-        s = settings()
-        s.set("landing_rings", not s.get("landing_rings", True))
-        sublime.save_settings(SETTINGS_FILE)
-        sublime.status_message("Cursor Overlay: kręgi lądowania {}".format(
-            "włączone" if s.get("landing_rings") else "wyłączone"))
-
-    def is_checked(self):
-        return bool(settings().get("landing_rings", True))
-
-
-class CursorOverlayToggleSoundCommand(sublime_plugin.ApplicationCommand):
-    """Włącza i wyłącza dźwięk tęczy (dzwoneczki w locie, pyknięcie chmurki)."""
-
-    def run(self):
-        s = settings()
-        s.set("sound", not s.get("sound", False))
-        sublime.save_settings(SETTINGS_FILE)
-        sublime.status_message("Cursor Overlay: dźwięk tęczy {}".format(
-            "włączony" if s.get("sound") else "wyłączony"))
-
-    def is_checked(self):
-        return bool(settings().get("sound", False))
 
 
 class CursorOverlayDebugCommand(sublime_plugin.WindowCommand):

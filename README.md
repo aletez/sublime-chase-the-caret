@@ -2,16 +2,24 @@
 
 Nakładka, która przyciąga wzrok do kursora tekstowego podczas udostępniania ekranu.
 Każdy skok kursora rysuje łuk od poprzedniego miejsca do nowego, ponad wierszem przy skokach
-w poziomie i z boku przy skokach w pionie. Dwa style:
+w poziomie i z boku przy skokach w pionie.
 
-- **linia** (`line`, domyślny): biegnie łukiem, potem cienieje i skraca się od tyłu;
-  grubość (`width`) i kolor (`color`) w ustawieniach; przy lądowaniu
-  rozchodzą się kręgi (`landing_rings`, komenda **Cursor Overlay: Toggle Landing Rings**),
-- **tęcza** (`rainbow`): sześć pasm stałej szerokości zakończonych pikselową chmurką;
-  opcjonalny dźwięk (dzwoneczki w locie i pyknięcie chmurki), syntetyzowany w helperze.
+Style mają nazwy. Wbudowane są w kluczu `styles`, własne dopisujesz w `user_styles`
+w ustawieniach użytkownika, a klucz `style` wybiera styl po nazwie. Każdy wpis ma wszystkie
+parametry: rodzaj (`line` albo `rainbow`), kolor, grubość, krycie, czasy lotu i znikania,
+sposób znikania, kształt łuku, efekt lądowania (`landing`) i dźwięk (`sound`).
+Wbudowane:
 
-Styl wybierasz z palety komend: **Cursor Overlay: Choose Style** (podgląd na żywo),
-dźwięk włączasz przez **Cursor Overlay: Toggle Rainbow Sound**.
+- **Line**: biegnie łukiem, potem cienieje i skraca się od tyłu; lądowanie: kręgi;
+  dźwięk: kreskówkowy gwizdek i „boing”.
+- **Arc**: cienki, wyższy łuk, który skraca się od tyłu i gaśnie; lądowanie: błysk;
+  dźwięk: brzęczące machnięcie energetycznym mieczem.
+- **Rainbow**: sześć pasm stałej szerokości; lądowanie: pikselowa chmurka;
+  dźwięk: dzwoneczki w locie i pyknięcie.
+
+Dźwięki są syntetyzowane w helperze. Efekt lądowania i dźwięk wyłączasz wartością `"none"`.
+Styl wybierasz z palety komend: **Cursor Overlay: Choose Style** (wszystkie style,
+wbudowane i własne, z podglądem na żywo).
 
 ## Jak to działa
 

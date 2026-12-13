@@ -5,7 +5,7 @@
 // jedna na linię. Gdy stdin się zamknie (Sublime zakończył pracę), helper kończy się sam.
 //
 // Typy wiadomości:
-//   {"type": "config", "style": "line", "color": "#5ac8fa", "width": 3, "sound": false, ...}
+//   {"type": "config", "kind": "line", "color": "#5ac8fa", "width": 3, "draw_ms": 140, ...}
 //   {"type": "cursors", "pid": 123, "view": 7, "em": 8.4, "cursors": [[x, y], ...], "scroll": false}
 //   {"type": "click", "x": 120.0, "y": 340.0}   // kliknięcie myszą, współrzędne okna Sublime (kalibracja)
 //   {"type": "show"} / {"type": "hide"} / {"type": "debug"} / {"type": "quit"}
@@ -27,14 +27,23 @@ let lineColors: [String: NSColor] = [
     "pink": NSColor(srgbRed: 1.00, green: 0.45, blue: 0.70, alpha: 1),
 ]
 
+/// Parametry animacji pochodzą z wybranego stylu (wtyczka wybiera go z "styles"/"user_styles"
+/// po nazwie i wysyła wszystkie pola), reszta to ustawienia ogólne.
 struct Config {
-    var style = "line"           // "line" albo "rainbow"
+    var kind = "line"            // rodzaj animacji: "line" albo "rainbow"
     var color = lineColors["blue"]!
     var width: CGFloat = 3       // grubość linii w punktach ekranu (wtyczka uwzględnia ui_scale)
-    var sound = false            // dźwięk tęczy
-    var landingRings = true      // linia: kręgi w miejscu lądowania
+    var sound = "none"           // "chimes", "saber", "cartoon" albo "none"
+    var landing = "rings"        // efekt lądowania: "rings", "flash", "cloud" albo "none"
     var opacity: Float = 0.4
-    var duration: Double = 0.4
+    var draw: Double = 0.14      // lot od starego miejsca do nowego (tęcza: zawsze rainbowFlight)
+    var vanish: Double = 0.13    // znikanie po locie
+    var thinOut = true           // linia cienieje do zera
+    var shrinkFromTail = true    // linia skraca się od tyłu
+    var fadeOut = false          // linia gaśnie (krycie do zera)
+    // wysokość łuku: ułamek odległości, ograniczony z dołu i z góry wysokością linii
+    var arcHeight: CGFloat = 0.2, arcMinLines: CGFloat = 1.2, arcMaxLines: CGFloat = 2.5
+    var sideHeight: CGFloat = 0.2, sideMinLines: CGFloat = 1.5, sideMaxLines: CGFloat = 3
     var minDistanceEm: CGFloat = 2.5
     var titleOffset: CGFloat? = nil   // nil: automatycznie (pasek tytułu albo 0 na pełnym ekranie)
     var crosshair = false
@@ -120,12 +129,13 @@ func distance(_ a: CGPoint, _ b: CGPoint) -> CGFloat { hypot(b.x - a.x, b.y - a.
 
 /// Dźwięk tęczy, syntetyzowany w kodzie (bez plików): dzwoneczki w czasie lotu
 /// i miękkie „pyk”, gdy chmurka się pojawia. Silnik audio startuje dopiero przy włączeniu.
-final class RainbowSound {
+/// Dźwięki stylów, syntetyzowane w kodzie: "chimes" (tęcza), "saber" (łuk), "cartoon" (linia).
+final class StyleSound {
     private let engine = AVAudioEngine()
     private let player = AVAudioPlayerNode()
     private let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1)!
     private var ready = false
-    private var cache: [Int: AVAudioPCMBuffer] = [:]   // klucz: czas lotu w ms
+    private var cache: [String: AVAudioPCMBuffer] = [:]   // klucz: rodzaj i czasy w ms
 
     func prepare() {
         guard !ready else { return }
@@ -140,12 +150,23 @@ final class RainbowSound {
         }
     }
 
-    func play(flight: Double) {
+    /// kind: "chimes", "saber" albo "cartoon"; flight: czas lotu do nowego miejsca,
+    /// vanish: czas znikania po locie.
+    func play(_ kind: String, flight: Double, vanish: Double) {
         prepare()
         guard ready else { return }
-        let key = Int(flight * 1000)
-        let buffer = cache[key] ?? render(flight: flight)
-        cache[key] = buffer
+        let key = "\(kind)-\(Int(flight * 1000))-\(Int(vanish * 1000))"
+        let buffer: AVAudioPCMBuffer
+        if let cached = cache[key] {
+            buffer = cached
+        } else {
+            switch kind {
+            case "saber": buffer = renderSaber(flight: flight, vanish: vanish)
+            case "cartoon": buffer = renderCartoon(flight: flight)
+            default: buffer = render(flight: flight)
+            }
+            cache[key] = buffer
+        }
         // .interrupts: nowy skok przerywa poprzedni dźwięk zamiast czekać w kolejce
         player.scheduleBuffer(buffer, at: nil, options: [.interrupts], completionHandler: nil)
         if !player.isPlaying { player.play() }
@@ -154,6 +175,71 @@ final class RainbowSound {
     /// Cztery dzwoneczki (E6, G#6, B6, E7) rozłożone na czas lotu i „pyk” w chwili pojawienia
     /// się chmurki. Dzwoneczek: ton podstawowy i nieharmoniczny alikwot (×2,76) z wykładniczym
     /// wygasaniem; pyk: krótki ton opadający z ok. 900 do 250 Hz.
+    private func makeBuffer(seconds: Double) -> (AVAudioPCMBuffer, UnsafeMutablePointer<Float>, Int) {
+        let frames = AVAudioFrameCount(seconds * format.sampleRate)
+        let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames)!
+        buffer.frameLength = frames
+        let out = buffer.floatChannelData![0]
+        for i in 0..<Int(frames) { out[i] = 0 }
+        return (buffer, out, Int(frames))
+    }
+
+    /// Machnięcie energetycznym mieczem: brzęczący, lekko rozstrojony ton ok. 95 Hz, który
+    /// w trakcie lotu narasta, podnosi się (efekt Dopplera) i gaśnie przy lądowaniu, plus szum
+    /// powietrza. Szczyt wypada w chwili lądowania.
+    private func renderSaber(flight: Double, vanish: Double) -> AVAudioPCMBuffer {
+        let rate = format.sampleRate
+        let total = flight + max(vanish, 0.15)
+        let (buffer, out, frames) = makeBuffer(seconds: total)
+        var phase1 = 0.0, phase2 = 0.0, noise = 0.0, seed: UInt32 = 12345
+        let width = max(total * 0.42, 0.08)
+        for i in 0..<frames {
+            let t = Double(i) / rate
+            let x = (t - flight) / width
+            let bump = exp(-x * x)                                // 0..1, szczyt przy lądowaniu
+            let f = 95 * (1 + 0.55 * bump)
+            phase1 += 2 * .pi * f / rate
+            phase2 += 2 * .pi * f * 1.012 / rate                  // rozstrojenie: dudnienie
+            var v = 0.5 * sin(phase1) + 0.3 * sin(2 * phase1) + 0.18 * sin(3 * phase1)
+                + 0.35 * sin(phase2) + 0.12 * sin(5.03 * phase1)
+            v = tanh(1.6 * v)                                     // przesterowanie: brzęczenie
+            seed = seed &* 1_664_525 &+ 1_013_904_223
+            let white = Double(seed) / Double(UInt32.max) * 2 - 1
+            let cutoff = 0.02 + 0.18 * bump                       // szum jaśnieje w szczycie
+            noise += cutoff * (white - noise)
+            let fadeIn = min(t / 0.01, 1), fadeOut = min((total - t) / 0.03, 1)
+            let env = pow(bump, 0.7) * fadeIn * fadeOut
+            out[i] = Float(env * (0.22 * v + 0.5 * noise))
+        }
+        return buffer
+    }
+
+    /// Kreskówka: gwizdek ślizgowy w górę w czasie lotu i sprężynowy „boing” przy lądowaniu.
+    private func renderCartoon(flight: Double) -> AVAudioPCMBuffer {
+        let rate = format.sampleRate
+        let boingLength = 0.42
+        let (buffer, out, frames) = makeBuffer(seconds: flight + boingLength)
+        var phase = 0.0
+        let whistleEnd = Int(flight * rate)
+        for i in 0..<min(whistleEnd, frames) {
+            let t = Double(i) / rate
+            let k = t / max(flight, 0.01)
+            let f = 520 * pow(2.6, k) * (1 + 0.03 * sin(2 * .pi * 7 * t))
+            phase += 2 * .pi * f / rate
+            let env = min(t / 0.01, 1) * min((flight - t) / 0.01, 1)
+            out[i] += Float(0.13 * env * (sin(phase) + 0.15 * sin(2 * phase)))
+        }
+        phase = 0
+        for i in 0..<Int(boingLength * rate) where whistleEnd + i < frames {
+            let t = Double(i) / rate
+            let f = 150 + 110 * exp(-t * 5) * sin(2 * .pi * 13 * t) + 60 * exp(-t * 30)
+            phase += 2 * .pi * f / rate
+            let env = exp(-t * 7) * min(t / 0.003, 1)
+            out[whistleEnd + i] += Float(0.32 * env * (sin(phase) + 0.35 * sin(2 * phase) + 0.1 * sin(3 * phase)))
+        }
+        return buffer
+    }
+
     private func render(flight: Double) -> AVAudioPCMBuffer {
         let rate = format.sampleRate
         let popTime = flight * Overlay.popAt
@@ -210,7 +296,7 @@ struct Calibration {
 
 final class Overlay {
     var calibration = Calibration()
-    let sound = RainbowSound()
+    let sound = StyleSound()
     var lineHeight: CGFloat = 20   // wysokość linii tekstu w punktach, z wtyczki
     let panel: NSPanel
     let root = CALayer()
@@ -368,13 +454,24 @@ final class Overlay {
     }
 
     func applyConfig(_ o: [String: Any]) {
-        if let v = o["style"] as? String { config.style = v }
+        if let v = o["kind"] as? String { config.kind = v }
         if let v = o["color"] as? String, let c = parseColor(v) ?? lineColors[v] { config.color = c }
         if let v = o["width"] as? Double { config.width = CGFloat(min(max(v, 0.5), 40)) }
-        if let v = o["landing_rings"] as? Bool { config.landingRings = v }
-        if let v = o["sound"] as? Bool { config.sound = v; if v { sound.prepare() } }
+        if let v = o["landing"] as? String { config.landing = v }
+        if let v = o["sound"] as? String { config.sound = v; if v != "none" { sound.prepare() } }
         if let v = o["opacity"] as? Double { config.opacity = Float(min(max(v, 0.05), 1)) }
-        if let v = o["duration_ms"] as? Double { config.duration = max(v, 50) / 1000 }
+        if let v = o["draw_ms"] as? Double { config.draw = max(v, 20) / 1000 }
+        if let v = o["vanish_ms"] as? Double { config.vanish = max(v, 20) / 1000 }
+        if let v = o["thin_out"] as? Bool { config.thinOut = v }
+        if let v = o["shrink_from_tail"] as? Bool { config.shrinkFromTail = v }
+        if let v = o["fade_out"] as? Bool { config.fadeOut = v }
+        func num(_ key: String) -> CGFloat? { (o[key] as? Double).map { CGFloat(max($0, 0)) } }
+        if let v = num("arc_height") { config.arcHeight = v }
+        if let v = num("arc_min_lines") { config.arcMinLines = v }
+        if let v = num("arc_max_lines") { config.arcMaxLines = v }
+        if let v = num("side_height") { config.sideHeight = v }
+        if let v = num("side_min_lines") { config.sideMinLines = v }
+        if let v = num("side_max_lines") { config.sideMaxLines = v }
         if let v = o["min_distance_em"] as? Double { config.minDistanceEm = CGFloat(v) }
         if o.keys.contains("title_offset") { config.titleOffset = (o["title_offset"] as? Double).map { CGFloat($0) } }
         if let v = o["crosshair"] as? Bool { config.crosshair = v }
@@ -419,14 +516,15 @@ final class Overlay {
             // bez poprzedniego miejsca (nowy widok, nowy kursor) nic nie rysujemy
             guard let from = from, distance(from, to) >= threshold else { continue }
             let a = toLayer(from), b = toLayer(to)
-            if config.style == "rainbow" {
+            if config.kind == "rainbow" {
                 rainbow(from: a, to: b)
-                if config.sound && !played {   // jeden dźwięk na skok, nawet przy wielu kursorach
-                    sound.play(flight: Overlay.rainbowFlight)
-                    played = true
-                }
             } else {
                 line(from: a, to: b, many: many)
+            }
+            if config.sound != "none" && !played {   // jeden dźwięk na skok, nawet przy wielu kursorach
+                let flight = config.kind == "rainbow" ? Overlay.rainbowFlight : config.draw
+                sound.play(config.sound, flight: flight, vanish: config.vanish)
+                played = true
             }
         }
     }
@@ -446,9 +544,11 @@ final class Overlay {
         let dx = b.x - a.x, dy = b.y - a.y
         let d = max(hypot(dx, dy), 1)
         if abs(dx) >= abs(dy) {
-            return CGVector(dx: 0, dy: min(max(lineHeight * 1.2, d * 0.2), lineHeight * 2.5))
+            let h = min(max(lineHeight * config.arcMinLines, d * config.arcHeight), lineHeight * config.arcMaxLines)
+            return CGVector(dx: 0, dy: h)
         }
-        return CGVector(dx: min(max(lineHeight * 1.5, d * 0.2), lineHeight * 3), dy: 0)
+        let h = min(max(lineHeight * config.sideMinLines, d * config.sideHeight), lineHeight * config.sideMaxLines)
+        return CGVector(dx: h, dy: 0)
     }
 
     /// Punkty łuku (krzywa kwadratowa z wierzchołkiem przesuniętym o bulge), przesunięte
@@ -509,8 +609,7 @@ final class Overlay {
         if many { width = max(width * 0.7, 1) }
         let pts = arcPoints(from: a, to: b, bulge: bulge(from: a, to: b))
         let layer = strokeLayer(pathThrough(pts), color: config.color.cgColor, width: width)
-        // znikanie 2× szybsze niż w pierwszej wersji (uwaga Kuby: „znika dwa razy za wolno”)
-        let draw = config.duration * 0.35, shrink = config.duration * 0.65 / 2
+        let draw = config.draw, vanish = config.vanish, total = draw + vanish
 
         let grow = CABasicAnimation(keyPath: "strokeEnd")
         grow.fromValue = 0
@@ -518,34 +617,45 @@ final class Overlay {
         grow.duration = draw
         grow.timingFunction = CAMediaTimingFunction(name: .easeOut)
         grow.fillMode = .both
+        var animations: [CAAnimation] = [grow]
 
-        let tail = CABasicAnimation(keyPath: "strokeStart")
-        tail.fromValue = 0
-        tail.toValue = 1
-        tail.beginTime = draw
-        tail.duration = shrink
-        tail.fillMode = .backwards
-        tail.timingFunction = CAMediaTimingFunction(name: .easeIn)
-
-        let thin = CABasicAnimation(keyPath: "lineWidth")
-        thin.fromValue = width
-        thin.toValue = 0
-        thin.beginTime = draw
-        thin.duration = shrink
-        thin.fillMode = .backwards
-        thin.timingFunction = CAMediaTimingFunction(name: .easeIn)
-
-        let alpha = CABasicAnimation(keyPath: "opacity")
-        alpha.fromValue = config.opacity
-        alpha.toValue = config.opacity
+        if config.shrinkFromTail {   // skracanie od tyłu
+            let tail = CABasicAnimation(keyPath: "strokeStart")
+            tail.fromValue = 0
+            tail.toValue = 1
+            tail.beginTime = draw
+            tail.duration = vanish
+            tail.fillMode = .backwards
+            tail.timingFunction = CAMediaTimingFunction(name: .easeIn)
+            animations.append(tail)
+        }
+        if config.thinOut {          // cienienie do zera
+            let thin = CABasicAnimation(keyPath: "lineWidth")
+            thin.fromValue = width
+            thin.toValue = 0
+            thin.beginTime = draw
+            thin.duration = vanish
+            thin.fillMode = .backwards
+            thin.timingFunction = CAMediaTimingFunction(name: .easeIn)
+            animations.append(thin)
+        }
+        let alpha = CAKeyframeAnimation(keyPath: "opacity")
+        if config.fadeOut {          // gaśnięcie: pełne krycie chwilę po locie, potem do zera
+            alpha.values = [config.opacity, config.opacity, 0]
+            alpha.keyTimes = [0, NSNumber(value: min(draw / total + 0.1, 0.95)), 1]
+        } else {
+            alpha.values = [config.opacity, config.opacity]
+            alpha.keyTimes = [0, 1]
+        }
+        animations.append(alpha)
 
         let group = CAAnimationGroup()
-        group.animations = [grow, tail, thin, alpha]
-        alpha.duration = draw + shrink
-        group.duration = draw + shrink
+        group.animations = animations
+        alpha.duration = total
+        group.duration = total
         layer.add(group, forKey: "line")
-        addTemporary(layer, lifetime: draw + shrink)
-        if config.landingRings { landingRings(at: b, delay: draw * 0.9, width: width) }
+        addTemporary(layer, lifetime: total)
+        land(at: b, draw: draw, vanish: vanish, width: width)
     }
 
     /// Kręgi lądowania: gdy głowa linii dociera do kursora, rozchodzą się dwa cienkie kręgi
@@ -589,8 +699,8 @@ final class Overlay {
         let band = max((lineHeight * 0.1).rounded(), 1.5)
         let v = bulge(from: a, to: b)
         // lot tęczy ma stały czas, bo do niego są zgrane dzwoneczki i pyknięcie (Kuba: „dźwięk
-        // perfekt”); duration_ms skraca tylko gaśnięcie
-        let draw = Overlay.rainbowFlight, fade = config.duration * 0.65
+        // perfekt”); vanish_ms ustawia tylko gaśnięcie
+        let draw = Overlay.rainbowFlight, fade = config.vanish
         for (i, c) in colors.enumerated() {
             // czerwony na zewnątrz łuku, fiolet w środku, jak w prawdziwej tęczy
             let offset = (CGFloat(colors.count - 1) / 2 - CGFloat(i)) * band
@@ -610,7 +720,49 @@ final class Overlay {
             layer.add(group, forKey: "rainbow")
             addTemporary(layer, lifetime: draw + fade)
         }
-        cloud(at: b, draw: draw, fade: fade)
+        land(at: b, draw: draw, vanish: fade, width: band * 2)
+    }
+
+    /// Efekt lądowania wybranego stylu (ustawienie "landing").
+    func land(at b: CGPoint, draw: Double, vanish: Double, width: CGFloat) {
+        switch config.landing {
+        case "rings": landingRings(at: b, delay: draw * 0.9, width: width)
+        case "flash": flash(at: b, delay: draw * 0.95)
+        case "cloud": cloud(at: b, draw: draw, fade: vanish)
+        default: break
+        }
+    }
+
+    /// Błysk: jasny rdzeń i poświata w kolorze linii, które rozbłyskają przy lądowaniu i gasną.
+    func flash(at p: CGPoint, delay: Double) {
+        let radius = lineHeight * 0.45
+        let life = 0.3
+        for (scaleTo, color, alpha) in [(1.6, config.color.cgColor, Float(config.opacity)),
+                                        (0.8, NSColor.white.cgColor, max(Float(config.opacity), 0.7))] {
+            let dot = CAShapeLayer()
+            dot.frame = CGRect(x: p.x - radius, y: p.y - radius, width: radius * 2, height: radius * 2)
+            dot.path = CGPath(ellipseIn: dot.bounds, transform: nil)
+            dot.fillColor = color
+            dot.shadowColor = color
+            dot.shadowRadius = radius * 0.8
+            dot.shadowOpacity = 1
+            dot.shadowOffset = .zero
+            dot.opacity = 0
+            let scale = CABasicAnimation(keyPath: "transform.scale")
+            scale.fromValue = 0.15
+            scale.toValue = scaleTo
+            let fade = CAKeyframeAnimation(keyPath: "opacity")
+            fade.values = [alpha, alpha, 0]
+            fade.keyTimes = [0, 0.25, 1]
+            let group = CAAnimationGroup()
+            group.animations = [scale, fade]
+            group.duration = life
+            group.beginTime = CACurrentMediaTime() + delay
+            group.fillMode = .backwards
+            group.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            dot.add(group, forKey: "flash")
+            addTemporary(dot, lifetime: delay + life)
+        }
     }
 
     /// Krycie: pełne (wg ustawień) przez rysowanie i chwilę po nim, potem do zera.

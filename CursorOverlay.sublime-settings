@@ -1,35 +1,103 @@
 {
-	// Animation style (Command Palette: "Cursor Overlay: Choose Style", with live preview):
-	//   "line"    a line flies along an arc, then thins and shrinks from its tail
-	//   "rainbow" a small constant-width rainbow ending in a pixel-art cloud
-	"style": "line",
+	// Name of the animation style. Pick it in the Command Palette with
+	// "Cursor Overlay: Choose Style" (live preview). Names come from "styles" and "user_styles".
+	"style": "Line",
 
-	// Line: width in points (e.g. 3 thin, 8 thick).
-	"width": 3,
+	// Built-in styles. To change one or make your own, copy an entry into "user_styles"
+	// in your user settings, give it your own name and change any of its keys.
+	// Keys of a style:
+	//   "name"              shown in Choose Style
+	//   "description"       optional, shown under the name
+	//   "kind"              "line" or "rainbow"
+	//   "color"             line only: #rrggbb or #rrggbbaa
+	//   "width"             line only: width in points
+	//   "opacity"           from 0.05 (barely visible) to 1 (solid)
+	//   "draw_ms"           line only: flight from the old cursor position to the new one
+	//                       (the rainbow always flies 210 ms, in sync with its sound)
+	//   "vanish_ms"         time to disappear after the flight
+	//   "thin_out"          line only: the line thins to nothing while it vanishes
+	//   "shrink_from_tail"  line only: the line shortens from its tail while it vanishes
+	//   "fade_out"          line only: the line fades out while it vanishes
+	//   "landing"           effect where the cursor lands: "rings" (ripples), "flash" (a glow),
+	//                       "cloud" (a pixel-art cloud) or "none"
+	//   "sound"             "cartoon" (slide whistle and a boing), "saber" (a humming energy
+	//                       sword swing), "chimes" (bells and a pop) or "none"
+	//   "arc_height"        horizontal jumps: arc height as a fraction of the jump distance,
+	//   "arc_min_lines"     at least this many line heights,
+	//   "arc_max_lines"     at most this many line heights
+	//   "side_height"       vertical jumps: the arc bends to the right by this fraction,
+	//   "side_min_lines"    at least this many line heights,
+	//   "side_max_lines"    at most this many line heights
+	// A style without some keys gets the defaults of its kind.
+	"styles": [
+		{
+			"name": "Line",
+			"description": "flies along an arc, then thins and shrinks from its tail",
+			"kind": "line",
+			"color": "#5ac8fa",   // blue
+			// "color": "#ffb333",   // amber
+			// "color": "#ff73b3",   // pink
+			"width": 3,
+			"opacity": 0.4,
+			"draw_ms": 140,
+			"vanish_ms": 130,
+			"thin_out": true,
+			"shrink_from_tail": true,
+			"fade_out": false,
+			"landing": "rings",
+			"sound": "cartoon",
+			"arc_height": 0.2, "arc_min_lines": 1.2, "arc_max_lines": 2.5,
+			"side_height": 0.2, "side_min_lines": 1.5, "side_max_lines": 3,
+		},
+		{
+			"name": "Arc",
+			"description": "a thin, higher arc that shrinks from its tail and fades out",
+			"kind": "line",
+			"color": "#5ac8fa",
+			"width": 3,
+			"opacity": 0.6,
+			"draw_ms": 210,
+			"vanish_ms": 390,
+			"thin_out": false,
+			"shrink_from_tail": true,
+			"fade_out": true,
+			"landing": "flash",
+			"sound": "saber",
+			"arc_height": 0.3, "arc_min_lines": 1.2, "arc_max_lines": 4.3,
+			"side_height": 0.25, "side_min_lines": 1.5, "side_max_lines": 3.8,
+		},
+		{
+			"name": "Rainbow",
+			"description": "a small constant-width rainbow ending in a pixel-art cloud",
+			"kind": "rainbow",
+			"opacity": 0.4,
+			"vanish_ms": 260,
+			"landing": "cloud",
+			"sound": "chimes",
+			"arc_height": 0.2, "arc_min_lines": 1.2, "arc_max_lines": 2.5,
+			"side_height": 0.2, "side_min_lines": 1.5, "side_max_lines": 3,
+		},
+	],
 
-	// Line: color, #rrggbb or #rrggbbaa. Good choices (uncomment one):
-	"color": "#5ac8fa",   // blue (default)
-	// "color": "#ffb333",   // amber
-	// "color": "#ff73b3",   // pink
+	// Your own styles, in the same form as "styles". They appear in Choose Style
+	// after the built-in ones; a style with the name of a built-in one replaces it. Example:
+	// "user_styles": [
+	// 	{
+	// 		"name": "Thick amber",
+	// 		"kind": "line",
+	// 		"color": "#ffb333",
+	// 		"width": 8,
+	// 		"opacity": 0.5,
+	// 		"draw_ms": 180,
+	// 		"vanish_ms": 200,
+	// 	},
+	// ],
+	"user_styles": [],
 
 	// The overlay hides while one of these commands scrolls the view (exact names) and
 	// comes back 0.4 s after the last scroll, without a tail. Add your own commands
 	// that call scroll_lines internally.
 	"pause_on_commands": ["scroll_lines"],
-
-	// Line: ripples where the line lands
-	// (Command Palette: "Cursor Overlay: Toggle Landing Rings").
-	"landing_rings": true,
-
-	// Rainbow: chimes during the flight and a pop when the cloud appears
-	// (Command Palette: "Cursor Overlay: Toggle Rainbow Sound").
-	"sound": false,
-
-	// Opacity from 0.05 (barely visible) to 1 (solid).
-	"opacity": 0.4,
-
-	// Duration of the whole animation in milliseconds.
-	"duration_ms": 400,
 
 	// Jumps shorter than this many character widths (normal typing) are not animated.
 	// 2.5 em also skips moving one line with an arrow key (a line is about 2 em high).
