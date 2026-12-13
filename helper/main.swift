@@ -214,10 +214,12 @@ final class StyleSound {
         return buffer
     }
 
-    /// Kreskówka: gwizdek ślizgowy w górę w czasie lotu i sprężynowy „boing” przy lądowaniu.
+    /// Kreskówka: gwizdek ślizgowy w górę w czasie lotu i sprężynowy „boinggg” przy lądowaniu:
+    /// drumla z szerokim, powoli gasnącym wibrato („bo-yo-yo-yoing”), lekko przesterowana,
+    /// do tego krótkie „plum” uderzenia na początku.
     private func renderCartoon(flight: Double) -> AVAudioPCMBuffer {
         let rate = format.sampleRate
-        let boingLength = 0.42
+        let boingLength = 0.75
         let (buffer, out, frames) = makeBuffer(seconds: flight + boingLength)
         var phase = 0.0
         let whistleEnd = Int(flight * rate)
@@ -227,15 +229,23 @@ final class StyleSound {
             let f = 520 * pow(2.6, k) * (1 + 0.03 * sin(2 * .pi * 7 * t))
             phase += 2 * .pi * f / rate
             let env = min(t / 0.01, 1) * min((flight - t) / 0.01, 1)
-            out[i] += Float(0.13 * env * (sin(phase) + 0.15 * sin(2 * phase)))
+            out[i] += Float(0.11 * env * (sin(phase) + 0.15 * sin(2 * phase)))
         }
         phase = 0
+        var thud = 0.0
         for i in 0..<Int(boingLength * rate) where whistleEnd + i < frames {
             let t = Double(i) / rate
-            let f = 150 + 110 * exp(-t * 5) * sin(2 * .pi * 13 * t) + 60 * exp(-t * 30)
+            // wibrato zwalnia (z 11 do ok. 7 Hz) i słabnie, ton lekko rośnie: „boyoyoying”
+            let wobbleRate = 7 + 4 * exp(-t * 3)
+            let depth = 0.45 * exp(-t * 2.2)
+            let f = (190 + 40 * t) * (1 + depth * sin(2 * .pi * wobbleRate * t))
             phase += 2 * .pi * f / rate
-            let env = exp(-t * 7) * min(t / 0.003, 1)
-            out[whistleEnd + i] += Float(0.32 * env * (sin(phase) + 0.35 * sin(2 * phase) + 0.1 * sin(3 * phase)))
+            let raw = sin(phase) + 0.5 * sin(2 * phase) + 0.25 * sin(3 * phase)
+            let twang = tanh(2.2 * raw)                       // brzęk drumli
+            let env = exp(-t * 3.2) * min(t / 0.004, 1)
+            thud += 2 * .pi * (90 + 160 * exp(-t * 40)) / rate
+            let plum = sin(thud) * exp(-t * 28)                // krótkie „plum” na starcie
+            out[whistleEnd + i] += Float(0.2 * env * twang + 0.3 * plum)
         }
         return buffer
     }

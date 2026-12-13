@@ -113,16 +113,26 @@ STYLE_DEFAULTS = {
     "line": {
         "color": "#5ac8fa", "width": 3, "opacity": 0.4,
         "draw_ms": 140, "vanish_ms": 130,
-        "thin_out": True, "shrink_from_tail": True, "fade_out": False,
+        "ending": "thin", "arc": "low",
         "landing": "rings", "sound": "none",
-        "arc_height": 0.2, "arc_min_lines": 1.2, "arc_max_lines": 2.5,
-        "side_height": 0.2, "side_min_lines": 1.5, "side_max_lines": 3,
     },
     "rainbow": {
-        "opacity": 0.4, "vanish_ms": 260, "landing": "cloud", "sound": "none",
-        "arc_height": 0.2, "arc_min_lines": 1.2, "arc_max_lines": 2.5,
-        "side_height": 0.2, "side_min_lines": 1.5, "side_max_lines": 3,
+        "opacity": 0.4, "vanish_ms": 260, "arc": "low", "landing": "cloud", "sound": "none",
     },
+}
+
+# "ending": jak linia znika po locie (zawsze skraca się od tyłu)
+ENDINGS = {
+    "thin": {"thin_out": True, "shrink_from_tail": True, "fade_out": False},
+    "fade": {"thin_out": False, "shrink_from_tail": True, "fade_out": True},
+}
+
+# "arc": wysokość łuku: ułamek odległości skoku, ograniczony w wysokościach linii
+ARCS = {
+    "low": {"arc_height": 0.2, "arc_min_lines": 1.2, "arc_max_lines": 2.5,
+            "side_height": 0.2, "side_min_lines": 1.5, "side_max_lines": 3},
+    "high": {"arc_height": 0.3, "arc_min_lines": 1.2, "arc_max_lines": 4.3,
+             "side_height": 0.25, "side_min_lines": 1.5, "side_max_lines": 3.8},
 }
 
 
@@ -178,6 +188,8 @@ def current_style():
 def send_config():
     s = settings()
     st = current_style()
+    ending = ENDINGS.get(st.get("ending"), ENDINGS["thin"])
+    arc = ARCS.get(st.get("arc"), ARCS["low"])
     send({
         "type": "config",
         "kind": st["kind"],
@@ -188,15 +200,8 @@ def send_config():
         "opacity": float(st["opacity"]),
         "draw_ms": float(st.get("draw_ms", 140)),
         "vanish_ms": float(st["vanish_ms"]),
-        "thin_out": bool(st.get("thin_out", False)),
-        "shrink_from_tail": bool(st.get("shrink_from_tail", False)),
-        "fade_out": bool(st.get("fade_out", False)),
-        "arc_height": float(st["arc_height"]),
-        "arc_min_lines": float(st["arc_min_lines"]),
-        "arc_max_lines": float(st["arc_max_lines"]),
-        "side_height": float(st["side_height"]),
-        "side_min_lines": float(st["side_min_lines"]),
-        "side_max_lines": float(st["side_max_lines"]),
+        **ending,
+        **arc,
         "min_distance_em": float(s.get("min_distance_em", 2.5)),
         "title_offset": _optional_float(s.get("title_offset")),
         "crosshair": bool(s.get("crosshair", False)),

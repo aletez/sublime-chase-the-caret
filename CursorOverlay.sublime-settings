@@ -15,19 +15,13 @@
 	//   "draw_ms"           line only: flight from the old cursor position to the new one
 	//                       (the rainbow always flies 210 ms, in sync with its sound)
 	//   "vanish_ms"         time to disappear after the flight
-	//   "thin_out"          line only: the line thins to nothing while it vanishes
-	//   "shrink_from_tail"  line only: the line shortens from its tail while it vanishes
-	//   "fade_out"          line only: the line fades out while it vanishes
+	//   "ending"            line only: how the line vanishes while it shortens from its tail,
+	//                       "thin" (thins to nothing) or "fade" (fades out)
+	//   "arc"               "low" or "high"
 	//   "landing"           effect where the cursor lands: "rings" (ripples), "flash" (a glow),
 	//                       "cloud" (a pixel-art cloud) or "none"
 	//   "sound"             "cartoon" (slide whistle and a boing), "saber" (a humming energy
 	//                       sword swing), "chimes" (bells and a pop) or "none"
-	//   "arc_height"        horizontal jumps: arc height as a fraction of the jump distance,
-	//   "arc_min_lines"     at least this many line heights,
-	//   "arc_max_lines"     at most this many line heights
-	//   "side_height"       vertical jumps: the arc bends to the right by this fraction,
-	//   "side_min_lines"    at least this many line heights,
-	//   "side_max_lines"    at most this many line heights
 	// A style without some keys gets the defaults of its kind.
 	"styles": [
 		{
@@ -41,13 +35,10 @@
 			"opacity": 0.4,
 			"draw_ms": 140,
 			"vanish_ms": 130,
-			"thin_out": true,
-			"shrink_from_tail": true,
-			"fade_out": false,
+			"ending": "thin",
+			"arc": "low",
 			"landing": "rings",
 			"sound": "cartoon",
-			"arc_height": 0.2, "arc_min_lines": 1.2, "arc_max_lines": 2.5,
-			"side_height": 0.2, "side_min_lines": 1.5, "side_max_lines": 3,
 		},
 		{
 			"name": "Arc",
@@ -58,13 +49,10 @@
 			"opacity": 0.6,
 			"draw_ms": 210,
 			"vanish_ms": 390,
-			"thin_out": false,
-			"shrink_from_tail": true,
-			"fade_out": true,
+			"ending": "fade",
+			"arc": "high",
 			"landing": "flash",
 			"sound": "saber",
-			"arc_height": 0.3, "arc_min_lines": 1.2, "arc_max_lines": 4.3,
-			"side_height": 0.25, "side_min_lines": 1.5, "side_max_lines": 3.8,
 		},
 		{
 			"name": "Rainbow",
@@ -72,10 +60,9 @@
 			"kind": "rainbow",
 			"opacity": 0.4,
 			"vanish_ms": 260,
+			"arc": "low",
 			"landing": "cloud",
 			"sound": "chimes",
-			"arc_height": 0.2, "arc_min_lines": 1.2, "arc_max_lines": 2.5,
-			"side_height": 0.2, "side_min_lines": 1.5, "side_max_lines": 3,
 		},
 	],
 
