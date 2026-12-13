@@ -44,6 +44,31 @@ func parseColor(_ text: String) -> NSColor? {
 struct WindowInfo {
     let bounds: CGRect   // układ Quartz: początek w lewym górnym rogu głównego ekranu
     let ownerPID: pid_t
+    var fullScreen = false
+}
+
+/// Czy okno jest w trybie pełnoekranowym macOS (wtedy nie ma paska tytułu).
+/// Prostokąt nie wystarcza: na MacBooku z wcięciem okno pełnoekranowe zaczyna się pod
+/// wcięciem (y = 33), dokładnie tam, gdzie zwykłe zmaksymalizowane okno. Zmierzone na
+/// macOS 26: w trybie pełnoekranowym ten sam proces ma dodatkowe okno-pasek (warstwa 0,
+/// wysokość ok. 32 pt) o tej samej szerokości i tym samym górnym brzegu, a w zwykłym oknie go nie ma.
+func isFullScreen(_ w: WindowInfo, among list: [[String: Any]]) -> Bool {
+    let mainHeight = NSScreen.screens.first?.frame.height ?? 0
+    for s in NSScreen.screens {
+        let q = CGRect(x: s.frame.minX, y: mainHeight - s.frame.maxY,
+                       width: s.frame.width, height: s.frame.height)
+        if q == w.bounds { return true }
+    }
+    for other in list {
+        guard (other[kCGWindowOwnerPID as String] as? Int).map(pid_t.init) == w.ownerPID,
+              (other[kCGWindowLayer as String] as? Int) == 0,
+              let dict = other[kCGWindowBounds as String] as? NSDictionary,
+              let r = CGRect(dictionaryRepresentation: dict as CFDictionary) else { continue }
+        if r.height < 50, r.minX == w.bounds.minX, r.width == w.bounds.width, r.minY == w.bounds.minY {
+            return true
+        }
+    }
+    return false
 }
 
 /// Pierwsze (najbardziej z przodu) zwykłe okno Sublime. Najpierw po PID, potem po nazwie właściciela.
@@ -61,14 +86,19 @@ func sublimeWindow(pid: pid_t) -> WindowInfo? {
               rect.width > 50, rect.height > 50 else { return nil }
         return WindowInfo(bounds: rect, ownerPID: pid_t(owner))
     }
+    func found(_ i: WindowInfo) -> WindowInfo {
+        var i = i
+        i.fullScreen = isFullScreen(i, among: list)
+        return i
+    }
     if pid > 0 {
         for w in list {
-            if let i = info(w), i.ownerPID == pid { return i }
+            if let i = info(w), i.ownerPID == pid { return found(i) }
         }
     }
     for w in list {
         if (w[kCGWindowOwnerName as String] as? String)?.hasPrefix("Sublime Text") == true, let i = info(w) {
-            return i
+            return found(i)
         }
     }
     return nil
@@ -124,7 +154,7 @@ final class Overlay {
             if panel.isVisible { panel.orderOut(nil) }
             return
         }
-        if w.bounds != window?.bounds {
+        if w.bounds != window?.bounds || w.fullScreen != window?.fullScreen {
             let mainHeight = NSScreen.screens.first?.frame.height ?? 0
             let frame = NSRect(x: w.bounds.minX, y: mainHeight - w.bounds.maxY,
                                width: w.bounds.width, height: w.bounds.height)
@@ -146,18 +176,11 @@ final class Overlay {
         CGPoint(x: p.x, y: root.bounds.height - (p.y + titleOffset))
     }
 
-    /// Wysokość paska tytułu okna Sublime. Zmierzone na macOS 26 / Sublime 4215: 28 pt.
-    /// Okno na pełnym ekranie (bounds równe ekranowi) nie ma paska tytułu.
+    /// Wysokość paska tytułu okna Sublime. Zmierzone na macOS 26 / Sublime 4215: 28 pt,
+    /// a w trybie pełnoekranowym 0.
     var titleOffset: CGFloat {
         if let manual = config.titleOffset { return manual }
-        guard let w = window else { return 28 }
-        let mainHeight = NSScreen.screens.first?.frame.height ?? 0
-        let fullScreen = NSScreen.screens.contains { s in
-            let q = CGRect(x: s.frame.minX, y: mainHeight - s.frame.maxY,
-                           width: s.frame.width, height: s.frame.height)
-            return q == w.bounds
-        }
-        return fullScreen ? 0 : 28
+        return (window?.fullScreen ?? false) ? 0 : 28
     }
 
     // MARK: wiadomości
@@ -228,7 +251,7 @@ final class Overlay {
             let name = w[kCGWindowName as String] as? String
             log("okno: właściciel=\(owner) pid=\(ownerPID) warstwa=\(layer) bounds=\(String(describing: bounds)) tytuł=\(name ?? "(brak, bez Nagrywania ekranu)")")
         }
-        log("wybrane okno: \(String(describing: sublimeWindow(pid: pid)?.bounds)), nakładka: \(panel.frame), widoczna: \(panel.isVisible)")
+        log("wybrane okno: \(String(describing: sublimeWindow(pid: pid)?.bounds)), pełny ekran: \(sublimeWindow(pid: pid)?.fullScreen ?? false), przesunięcie: \(titleOffset), nakładka: \(panel.frame), widoczna: \(panel.isVisible)")
     }
 
     // MARK: kursory i animacje

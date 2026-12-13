@@ -224,7 +224,8 @@ def set_enabled(on):
         _tick(_generation)
     else:
         _enabled = False
-        send({"type": "hide"})
+        # helper kończy pracę, żeby po przebudowaniu wystarczyło wyłączyć i włączyć nakładkę
+        stop_helper()
     update_all_statuses()
 
 
