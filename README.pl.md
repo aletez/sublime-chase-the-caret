@@ -28,7 +28,7 @@ nie są animowane.
    ```
 
 3. W Sublime uruchom z palety komend **Cursor Overlay: Toggle**. Gdy nakładka działa,
-   w pasku statusu widać „● Cursor Overlay: <nazwa stylu>”.
+   w pasku statusu widać „Cursor Jump: <nazwa stylu>”.
 
 Udostępniaj **cały ekran**, nie samo okno Sublime: nakładka jest osobnym oknem.
 

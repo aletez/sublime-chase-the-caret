@@ -348,7 +348,7 @@ def update_status(view):
     if view is None:
         return
     if _enabled:
-        view.set_status(STATUS_KEY, "● Cursor Overlay: " + current_style()["name"])
+        view.set_status(STATUS_KEY, "Cursor Jump: " + current_style()["name"])
     else:
         view.erase_status(STATUS_KEY)
 
