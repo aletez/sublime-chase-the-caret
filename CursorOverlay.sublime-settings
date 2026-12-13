@@ -1,53 +1,52 @@
 {
-	// Styl animacji (paleta komend: "Cursor Overlay: Choose Style", z podglądem):
-	//   "line"    linia biegnie łukiem, potem cienieje i skraca się od tyłu
-	//   "rainbow" mała tęcza stałej szerokości zakończona pikselową chmurką
+	// Animation style (Command Palette: "Cursor Overlay: Choose Style", with live preview):
+	//   "line"    a line flies along an arc, then thins and shrinks from its tail
+	//   "rainbow" a small constant-width rainbow ending in a pixel-art cloud
 	"style": "line",
 
-	// Linia: grubość w punktach (np. 3 cienka, 8 gruba).
+	// Line: width in points (e.g. 3 thin, 8 thick).
 	"width": 3,
 
-	// Linia: kolor, #rrggbb albo #rrggbbaa. Dobre przykłady:
-	//   "#5ac8fa"  niebieski (domyślny)
-	//   "#ffb333"  bursztynowy
-	//   "#ff73b3"  różowy
-	"color": "#5ac8fa",
+	// Line: color, #rrggbb or #rrggbbaa. Good choices (uncomment one):
+	"color": "#5ac8fa",   // blue (default)
+	// "color": "#ffb333",   // amber
+	// "color": "#ff73b3",   // pink
 
-	// Nakładka chowa się na czas przewijania przy tych komendach (dokładne nazwy) i wraca
-	// 0,4 s po ostatnim przewinięciu, bez ogona. Dopisz tu własne komendy, które same
-	// wywołują scroll_lines.
+	// The overlay hides while one of these commands scrolls the view (exact names) and
+	// comes back 0.4 s after the last scroll, without a tail. Add your own commands
+	// that call scroll_lines internally.
 	"pause_on_commands": ["scroll_lines"],
 
-	// Linia: kręgi w miejscu lądowania
-	// (paleta komend: "Cursor Overlay: Toggle Landing Rings").
+	// Line: ripples where the line lands
+	// (Command Palette: "Cursor Overlay: Toggle Landing Rings").
 	"landing_rings": true,
 
-	// Tęcza: dzwoneczki w czasie lotu i pyknięcie chmurki
-	// (paleta komend: "Cursor Overlay: Toggle Rainbow Sound").
+	// Rainbow: chimes during the flight and a pop when the cloud appears
+	// (Command Palette: "Cursor Overlay: Toggle Rainbow Sound").
 	"sound": false,
 
-	// Krycie od 0.05 (prawie niewidoczne) do 1 (pełne).
+	// Opacity from 0.05 (barely visible) to 1 (solid).
 	"opacity": 0.4,
 
-	// Czas całej animacji w milisekundach.
+	// Duration of the whole animation in milliseconds.
 	"duration_ms": 400,
 
-	// Skoki krótsze niż tyle szerokości litery (zwykłe pisanie) nie są animowane.
-	// 2.5 em pomija też ruch strzałką o jedną linię (wysokość linii to ok. 2 em).
+	// Jumps shorter than this many character widths (normal typing) are not animated.
+	// 2.5 em also skips moving one line with an arrow key (a line is about 2 em high).
 	"min_distance_em": 2.5,
 
-	// Powyżej tylu kursorów animowany jest tylko kursor główny.
+	// Above this many cursors, only the primary cursor is animated.
 	"max_cursors": 10,
 
-	// Przesunięcie w pionie między układem okna Sublime a prostokątem okna z Quartz.
-	// "auto": mierzone z kliknięć myszą w tekst; zanim padną dwa kliknięcia, wysokość
-	// paska tytułu z AppKit (32 pt na macOS 26), a 0 na pełnym ekranie.
-	// Ustaw liczbę, jeśli krzyżyk kalibracyjny jest za wysoko lub za nisko.
+	// Vertical offset between Sublime's window coordinates and the Quartz window frame.
+	// "auto": measured from mouse clicks in the text; until two clicks are seen, the
+	// AppKit title bar height is used (32 pt on macOS 26), and 0 in full screen.
+	// Set a number if the calibration crosshair is too high or too low.
 	"title_offset": "auto",
 
-	// Krzyżyk kalibracyjny w miejscu, gdzie nakładka widzi kursor.
+	// Calibration crosshair drawn where the overlay thinks the cursor is.
 	"crosshair": false,
 
-	// Chowaj nakładkę, gdy Sublime nie jest aplikacją na pierwszym planie.
+	// Hide the overlay when Sublime is not the frontmost app.
 	"only_when_frontmost": true,
 }
