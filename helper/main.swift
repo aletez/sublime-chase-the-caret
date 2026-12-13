@@ -184,42 +184,40 @@ final class StyleSound {
         return (buffer, out, Int(frames))
     }
 
-    /// Machnięcie energetycznym mieczem: brzęczący, lekko rozstrojony ton ok. 95 Hz, który
-    /// w trakcie lotu narasta, podnosi się (efekt Dopplera) i gaśnie przy lądowaniu, plus szum
-    /// powietrza. Szczyt wypada w chwili lądowania.
+    /// Machnięcie energetycznym mieczem: krótkie, głębokie „wuum”. Niski, rozstrojony ton
+    /// ok. 65 Hz z brzęczeniem, który narasta i opada w okolicy lądowania (tylko lekki Doppler,
+    /// żeby nie brzmiał jak silnik), i ciemny szum powietrza. Trwa ok. 0,35 s.
     private func renderSaber(flight: Double, vanish: Double) -> AVAudioPCMBuffer {
         let rate = format.sampleRate
-        let total = flight + max(vanish, 0.15)
+        let peak = min(flight, 0.2)                 // szczyt przy lądowaniu, najpóźniej po 0,2 s
+        let total = peak + 0.15
         let (buffer, out, frames) = makeBuffer(seconds: total)
         var phase1 = 0.0, phase2 = 0.0, noise = 0.0, seed: UInt32 = 12345
-        let width = max(total * 0.42, 0.08)
         for i in 0..<frames {
             let t = Double(i) / rate
-            let x = (t - flight) / width
-            let bump = exp(-x * x)                                // 0..1, szczyt przy lądowaniu
-            let f = 95 * (1 + 0.55 * bump)
+            let x = (t - peak) / (t < peak ? peak * 0.6 : 0.07)
+            let bump = exp(-x * x)                  // 0..1: szybko narasta, szybko opada
+            let f = 65 * (1 + 0.1 * bump)
             phase1 += 2 * .pi * f / rate
-            phase2 += 2 * .pi * f * 1.012 / rate                  // rozstrojenie: dudnienie
-            var v = 0.5 * sin(phase1) + 0.3 * sin(2 * phase1) + 0.18 * sin(3 * phase1)
-                + 0.35 * sin(phase2) + 0.12 * sin(5.03 * phase1)
-            v = tanh(1.6 * v)                                     // przesterowanie: brzęczenie
+            phase2 += 2 * .pi * f * 1.015 / rate    // rozstrojenie: dudnienie
+            var v = 0.6 * sin(phase1) + 0.35 * sin(phase2) + 0.2 * sin(2 * phase1) + 0.08 * sin(3.01 * phase1)
+            v = tanh(1.2 * v)                       // lekkie brzęczenie
             seed = seed &* 1_664_525 &+ 1_013_904_223
             let white = Double(seed) / Double(UInt32.max) * 2 - 1
-            let cutoff = 0.02 + 0.18 * bump                       // szum jaśnieje w szczycie
-            noise += cutoff * (white - noise)
-            let fadeIn = min(t / 0.01, 1), fadeOut = min((total - t) / 0.03, 1)
-            let env = pow(bump, 0.7) * fadeIn * fadeOut
-            out[i] = Float(env * (0.22 * v + 0.5 * noise))
+            noise += (0.015 + 0.06 * bump) * (white - noise)   // ciemny szum
+            let fadeIn = min(t / 0.01, 1), fadeOut = min((total - t) / 0.02, 1)
+            let env = bump * fadeIn * fadeOut
+            out[i] = Float(env * (0.32 * v + 0.9 * noise))
         }
         return buffer
     }
 
-    /// Kreskówka: gwizdek ślizgowy w górę w czasie lotu i sprężynowy „boinggg” przy lądowaniu:
-    /// drumla z szerokim, powoli gasnącym wibrato („bo-yo-yo-yoing”), lekko przesterowana,
+    /// Kreskówka: gwizdek ślizgowy w górę w czasie lotu i krótki sprężynowy „boing” przy
+    /// lądowaniu: drumla z szerokim, szybko gasnącym wibrato (ok. 0,35 s), lekko przesterowana,
     /// do tego krótkie „plum” uderzenia na początku.
     private func renderCartoon(flight: Double) -> AVAudioPCMBuffer {
         let rate = format.sampleRate
-        let boingLength = 0.75
+        let boingLength = 0.35
         let (buffer, out, frames) = makeBuffer(seconds: flight + boingLength)
         var phase = 0.0
         let whistleEnd = Int(flight * rate)
@@ -236,13 +234,13 @@ final class StyleSound {
         for i in 0..<Int(boingLength * rate) where whistleEnd + i < frames {
             let t = Double(i) / rate
             // wibrato zwalnia (z 11 do ok. 7 Hz) i słabnie, ton lekko rośnie: „boyoyoying”
-            let wobbleRate = 7 + 4 * exp(-t * 3)
-            let depth = 0.45 * exp(-t * 2.2)
+            let wobbleRate = 9 + 5 * exp(-t * 6)
+            let depth = 0.45 * exp(-t * 5)
             let f = (190 + 40 * t) * (1 + depth * sin(2 * .pi * wobbleRate * t))
             phase += 2 * .pi * f / rate
             let raw = sin(phase) + 0.5 * sin(2 * phase) + 0.25 * sin(3 * phase)
             let twang = tanh(2.2 * raw)                       // brzęk drumli
-            let env = exp(-t * 3.2) * min(t / 0.004, 1)
+            let env = exp(-t * 7) * min(t / 0.004, 1) * min((boingLength - t) / 0.03, 1)
             thud += 2 * .pi * (90 + 160 * exp(-t * 40)) / rate
             let plum = sin(thud) * exp(-t * 28)                // krótkie „plum” na starcie
             out[whistleEnd + i] += Float(0.2 * env * twang + 0.3 * plum)
