@@ -214,6 +214,14 @@ def push(view):
     })
 
 
+def is_scroll_command(name):
+    """Komenda przewijania, przy której nakładka się chowa. Sprawdzamy nazwę komendy z
+    klawisza, bo scroll_lines wywołane z innej komendy (np. własnej scroll_both) nie
+    przechodzi przez on_text_command."""
+    words = settings().get("pause_on_commands_containing", ["scroll"])
+    return any(w in name for w in words)
+
+
 def pause_for_scroll(view):
     """Przewijanie scroll_lines: ukryj nakładkę i pokaż ją z powrotem chwilę po ostatnim
     przewinięciu, bez animacji ogona."""
@@ -384,7 +392,7 @@ class CursorOverlayDebugCommand(sublime_plugin.WindowCommand):
 
 class CursorOverlayListener(sublime_plugin.EventListener):
     def on_text_command(self, view, command_name, args):
-        if _enabled and command_name == "scroll_lines" and is_main_view(view):
+        if _enabled and is_scroll_command(command_name) and is_main_view(view):
             pause_for_scroll(view)
             return None
         # Kliknięcie myszą w tekst: punkt kliknięcia we współrzędnych okna. Helper porównuje go

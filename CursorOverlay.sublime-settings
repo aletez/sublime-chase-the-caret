@@ -13,6 +13,11 @@
 	//   "#ff73b3"  różowy
 	"color": "#5ac8fa",
 
+	// Nakładka chowa się na czas przewijania: przy każdej komendzie, której nazwa zawiera
+	// któryś z tych fragmentów (np. scroll_lines albo własna scroll_both), i wraca 0,4 s
+	// po ostatnim przewinięciu, bez ogona.
+	"pause_on_commands_containing": ["scroll"],
+
 	// Linia: kręgi w miejscu lądowania
 	// (paleta komend: "Cursor Overlay: Toggle Landing Rings").
 	"landing_rings": true,
