@@ -348,7 +348,7 @@ def update_status(view):
     if view is None:
         return
     if _enabled:
-        view.set_status(STATUS_KEY, "● Overlay")
+        view.set_status(STATUS_KEY, "● Cursor Overlay: " + current_style()["name"])
     else:
         view.erase_status(STATUS_KEY)
 
@@ -482,7 +482,12 @@ class CursorOverlayListener(sublime_plugin.EventListener):
 
 def plugin_loaded():
     read_ui_scale()
-    settings().add_on_change(STATUS_KEY, send_config)
+    settings().add_on_change(STATUS_KEY, _on_settings_change)
+
+
+def _on_settings_change():
+    send_config()
+    update_all_statuses()   # the status bar shows the style name
 
 
 def plugin_unloaded():

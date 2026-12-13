@@ -28,7 +28,7 @@ the arrow keys are not animated.
    ```
 
 3. In Sublime, run **Cursor Overlay: Toggle** from the Command Palette. The status bar shows
-   "● Overlay" while the overlay is on.
+   "● Cursor Overlay: <style name>" while the overlay is on.
 
 Share the **whole screen**, not just the Sublime window: the overlay is a separate window.
 
