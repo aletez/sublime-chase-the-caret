@@ -109,8 +109,8 @@ def send_config():
     send({
         "type": "config",
         "style": s.get("style", "line"),
-        "color": s.get("color", "blue"),
-        "thickness": s.get("thickness", "thin"),
+        "color": s.get("color", "#5ac8fa"),
+        "width": float(s.get("width", 3)) * _ui_scale,
         "sound": bool(s.get("sound", False)),
         "landing_rings": bool(s.get("landing_rings", True)),
         "opacity": float(s.get("opacity", 0.4)),
@@ -262,20 +262,10 @@ class CursorOverlayToggleCommand(sublime_plugin.ApplicationCommand):
         return _enabled
 
 
-COLOR_NAMES = [("blue", "niebieska"), ("amber", "bursztynowa"), ("pink", "różowa")]
-THICKNESS_NAMES = [("thin", "cienka"), ("thick", "gruba")]
-
-
-def style_choices():
-    """(etykieta, opis, ustawienia) dla listy wyboru stylu."""
-    choices = [("Tęcza", "tęcza stałej szerokości zakończona pikselową chmurką",
-                {"style": "rainbow"})]
-    for thickness, t_name in THICKNESS_NAMES:
-        for color, c_name in COLOR_NAMES:
-            choices.append(("Linia {}, {}".format(t_name, c_name),
-                            "biegnie łukiem, potem cienieje i skraca się od tyłu",
-                            {"style": "line", "thickness": thickness, "color": color}))
-    return choices
+STYLES = [
+    ("rainbow", "Tęcza", "tęcza stałej szerokości zakończona pikselową chmurką"),
+    ("line", "Linia", "biegnie łukiem, potem cienieje i skraca się od tyłu (kolor i grubość w ustawieniach)"),
+]
 
 
 class CursorOverlayChooseStyleCommand(sublime_plugin.WindowCommand):
@@ -284,38 +274,24 @@ class CursorOverlayChooseStyleCommand(sublime_plugin.WindowCommand):
 
     def run(self):
         s = settings()
-        keys = ("style", "thickness", "color")
-        original = {k: s.get(k) for k in keys}
-        choices = style_choices()
-        items = [sublime.QuickPanelItem(label, details=desc) for label, desc, _ in choices]
+        original = s.get("style", "line")
+        keys = [k for k, _, _ in STYLES]
+        items = [sublime.QuickPanelItem(name, details=desc) for _, name, desc in STYLES]
         if not _enabled:
             set_enabled(True)
 
-        def apply(values):
-            for k, v in values.items():
-                s.set(k, v)   # bez zapisu: on_change wyśle config do helpera
-
         def preview(index):
             if index >= 0:
-                apply(choices[index][2])
+                s.set("style", keys[index])   # bez zapisu: on_change wyśle config do helpera
 
         def done(index):
             if index < 0:
-                for k, v in original.items():
-                    if v is None:
-                        s.erase(k)
-                    else:
-                        s.set(k, v)
+                s.set("style", original)
             else:
-                apply(choices[index][2])
+                s.set("style", keys[index])
                 sublime.save_settings(SETTINGS_FILE)
 
-        current = {k: s.get(k) for k in keys}
-        selected = 0
-        for i, (_, _, values) in enumerate(choices):
-            if all(current.get(k) == v for k, v in values.items()):
-                selected = i
-                break
+        selected = keys.index(original) if original in keys else 0
         self.window.show_quick_panel(items, done, selected_index=selected, on_highlight=preview)
 
 

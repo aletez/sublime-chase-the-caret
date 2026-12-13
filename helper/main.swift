@@ -5,7 +5,7 @@
 // jedna na linię. Gdy stdin się zamknie (Sublime zakończył pracę), helper kończy się sam.
 //
 // Typy wiadomości:
-//   {"type": "config", "style": "line", "color": "blue", "thickness": "thin", "sound": false, ...}
+//   {"type": "config", "style": "line", "color": "#5ac8fa", "width": 3, "sound": false, ...}
 //   {"type": "cursors", "pid": 123, "view": 7, "em": 8.4, "cursors": [[x, y], ...], "scroll": false}
 //   {"type": "click", "x": 120.0, "y": 340.0}   // kliknięcie myszą, współrzędne okna Sublime (kalibracja)
 //   {"type": "show"} / {"type": "hide"} / {"type": "debug"} / {"type": "quit"}
@@ -20,7 +20,7 @@ func log(_ message: String) {
     FileHandle.standardError.write((message + "\n").data(using: .utf8)!)
 }
 
-/// Trzy kolory linii do wyboru (nazwy w ustawieniu "color").
+/// Nazwy zgodne ze starszymi ustawieniami ("color": "blue" itd.); zwykle kolor to #rrggbb.
 let lineColors: [String: NSColor] = [
     "blue": NSColor(srgbRed: 0.35, green: 0.78, blue: 0.98, alpha: 1),
     "amber": NSColor(srgbRed: 1.00, green: 0.70, blue: 0.20, alpha: 1),
@@ -30,7 +30,7 @@ let lineColors: [String: NSColor] = [
 struct Config {
     var style = "line"           // "line" albo "rainbow"
     var color = lineColors["blue"]!
-    var thick = false            // "thickness": "thin" albo "thick"
+    var width: CGFloat = 3       // grubość linii w punktach ekranu (wtyczka uwzględnia ui_scale)
     var sound = false            // dźwięk tęczy
     var landingRings = true      // linia: kręgi w miejscu lądowania
     var opacity: Float = 0.4
@@ -369,8 +369,8 @@ final class Overlay {
 
     func applyConfig(_ o: [String: Any]) {
         if let v = o["style"] as? String { config.style = v }
-        if let v = o["color"] as? String, let c = lineColors[v] ?? parseColor(v) { config.color = c }
-        if let v = o["thickness"] as? String { config.thick = (v == "thick") }
+        if let v = o["color"] as? String, let c = parseColor(v) ?? lineColors[v] { config.color = c }
+        if let v = o["width"] as? Double { config.width = CGFloat(min(max(v, 0.5), 40)) }
         if let v = o["landing_rings"] as? Bool { config.landingRings = v }
         if let v = o["sound"] as? Bool { config.sound = v; if v { sound.prepare() } }
         if let v = o["opacity"] as? Double { config.opacity = Float(min(max(v, 0.05), 1)) }
@@ -503,11 +503,10 @@ final class Overlay {
 
     /// Linia: szybko biegnie łukiem od starego miejsca do nowego, a potem równocześnie
     /// cienieje i skraca się od tyłu, aż zniknie w nowym miejscu kursora.
-    /// Dwie grubości ("thin" / "thick", zależne od wysokości linii) i trzy kolory.
+    /// Grubość i kolor z ustawień ("width", "color").
     func line(from a: CGPoint, to b: CGPoint, many: Bool) {
-        var width = lineHeight * (config.thick ? 0.38 : 0.15)
-        if many { width *= 0.7 }
-        width = max(width, 1.5)
+        var width = config.width
+        if many { width = max(width * 0.7, 1) }
         let pts = arcPoints(from: a, to: b, bulge: bulge(from: a, to: b))
         let layer = strokeLayer(pathThrough(pts), color: config.color.cgColor, width: width)
         // znikanie 2× szybsze niż w pierwszej wersji (uwaga Kuby: „znika dwa razy za wolno”)

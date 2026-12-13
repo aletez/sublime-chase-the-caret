@@ -4,11 +4,14 @@
 	//   "rainbow" mała tęcza stałej szerokości zakończona pikselową chmurką
 	"style": "line",
 
-	// Linia: "thin" albo "thick" (grubość zależy od wysokości linii tekstu).
-	"thickness": "thin",
+	// Linia: grubość w punktach (np. 3 cienka, 8 gruba).
+	"width": 3,
 
-	// Linia: "blue", "amber" albo "pink".
-	"color": "blue",
+	// Linia: kolor, #rrggbb albo #rrggbbaa. Dobre przykłady:
+	//   "#5ac8fa"  niebieski (domyślny)
+	//   "#ffb333"  bursztynowy
+	//   "#ff73b3"  różowy
+	"color": "#5ac8fa",
 
 	// Linia: kręgi w miejscu lądowania
 	// (paleta komend: "Cursor Overlay: Toggle Landing Rings").
