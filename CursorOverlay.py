@@ -139,6 +139,25 @@ def is_main_view(view):
     return window is not None and window.active_view() == view
 
 
+# Współrzędne z API (text_to_window, args["event"]) są w DIP, a przy ui_scale != 1
+# jeden DIP to ui_scale punktów ekranu (zmierzone: ui_scale 1.5 na macOS 26).
+# ui_scale działa dopiero po restarcie Sublime, więc czytamy go raz, przy starcie wtyczki.
+_ui_scale = 1.0
+
+
+def read_ui_scale():
+    global _ui_scale
+    try:
+        value = float(sublime.load_settings("Preferences.sublime-settings").get("ui_scale", 1.0))
+    except (TypeError, ValueError):
+        value = 1.0
+    _ui_scale = value if value > 0 else 1.0
+
+
+def to_points(x, y):
+    return x * _ui_scale, y * _ui_scale
+
+
 def cursor_points(view):
     """Środki kursorów w układzie okna (y w dół). Powyżej limitu tylko kursor główny."""
     sel = list(view.sel())
@@ -150,8 +169,8 @@ def cursor_points(view):
     for region in sel:
         if not visible.contains(region.b):
             continue
-        x, y = view.text_to_window(region.b)
-        points.append([round(x, 1), round(y + half_line, 1)])
+        x, y = to_points(*view.text_to_window(region.b))
+        points.append([round(x, 1), round(y + half_line * _ui_scale, 1)])
     return points
 
 
@@ -178,7 +197,7 @@ def push(view):
         "type": "cursors",
         "pid": os.getppid(),   # host wtyczek jest procesem potomnym Sublime Text
         "view": view.id(),
-        "em": view.em_width(),
+        "em": view.em_width() * _ui_scale,
         "cursors": points,
         "scroll": not selection_changed,
     })
@@ -248,7 +267,8 @@ class CursorOverlayDebugCommand(sublime_plugin.WindowCommand):
             return
         self.window.run_command("show_panel", {"panel": "console"})
         log("pid hosta wtyczek: {}, pid rodzica (Sublime?): {}".format(os.getpid(), os.getppid()))
-        log("line_height: {}, em_width: {}".format(view.line_height(), view.em_width()))
+        log("line_height: {}, em_width: {}, ui_scale: {}".format(
+            view.line_height(), view.em_width(), _ui_scale))
         log("viewport_position: {}, viewport_extent: {}".format(
             view.viewport_position(), view.viewport_extent()))
         log("lewy górny róg viewportu w oknie: {}".format(
@@ -268,7 +288,8 @@ class CursorOverlayListener(sublime_plugin.EventListener):
             return None
         event = (args or {}).get("event") or {}
         if "x" in event and "y" in event:
-            send({"type": "click", "x": float(event["x"]), "y": float(event["y"])})
+            x, y = to_points(float(event["x"]), float(event["y"]))
+            send({"type": "click", "x": x, "y": y})
         return None
 
     def on_selection_modified(self, view):
@@ -282,6 +303,7 @@ class CursorOverlayListener(sublime_plugin.EventListener):
 
 
 def plugin_loaded():
+    read_ui_scale()
     settings().add_on_change(STATUS_KEY, send_config)
 
 
