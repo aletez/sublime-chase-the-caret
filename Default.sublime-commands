@@ -1,5 +1,6 @@
 [
 	{ "caption": "Cursor Overlay: Toggle", "command": "cursor_overlay_toggle" },
+	{ "caption": "Cursor Overlay: Choose Style", "command": "cursor_overlay_choose_style" },
 	{ "caption": "Cursor Overlay: Debug Coordinates", "command": "cursor_overlay_debug" },
 	{
 		"caption": "Preferences: Cursor Overlay Settings",

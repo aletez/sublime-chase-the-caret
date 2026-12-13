@@ -1,8 +1,10 @@
 # Cursor Overlay dla Sublime Text (macOS)
 
 Nakładka, która przyciąga wzrok do kursora tekstowego podczas udostępniania ekranu.
-Każdy skok kursora rysuje linię od poprzedniego miejsca do nowego: pociągnięcie pędzlem,
-które szybko cienieje i znika (styl `brush`), albo przerywaną linię i rozchodzące się kręgi (`rings`).
+Każdy skok kursora rysuje łuk od poprzedniego miejsca do nowego, ponad wierszem przy skokach
+w poziomie i z boku przy skokach w pionie. Style: cienki półprzezroczysty łuk (`arc`, domyślny),
+mała tęcza (`rainbow`), kropki (`dots`), kręgi (`rings`) i gruby, cieniejący pędzel (`brush`).
+Styl wybierasz z palety komend: **Cursor Overlay: Choose Style** (podgląd na żywo).
 
 Stan: **prototyp (etap 1 planu)**, jeszcze nie testowany na Macu.
 

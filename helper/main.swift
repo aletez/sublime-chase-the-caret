@@ -20,10 +20,11 @@ func log(_ message: String) {
 }
 
 struct Config {
-    var style = "brush"
-    var color = NSColor(srgbRed: 1, green: 0.23, blue: 0.19, alpha: 1)
-    var width: CGFloat = 10
-    var duration: Double = 0.5
+    var style = "arc"
+    var color = NSColor(srgbRed: 0.35, green: 0.78, blue: 0.98, alpha: 1)
+    var width: CGFloat = 3
+    var opacity: Float = 0.6
+    var duration: Double = 0.6
     var minDistanceEm: CGFloat = 2.5
     var titleOffset: CGFloat? = nil   // nil: automatycznie (pasek tytułu albo 0 na pełnym ekranie)
     var crosshair = false
@@ -127,6 +128,7 @@ struct Calibration {
 
 final class Overlay {
     var calibration = Calibration()
+    var lineHeight: CGFloat = 20   // wysokość linii tekstu w punktach, z wtyczki
     let panel: NSPanel
     let root = CALayer()
     let crossLayer = CAShapeLayer()
@@ -257,6 +259,7 @@ final class Overlay {
                 $0.count >= 2 ? CGPoint(x: $0[0], y: $0[1]) : nil
             }
             let em = CGFloat(obj["em"] as? Double ?? 8)
+            if let lh = obj["line_h"] as? Double, lh > 0 { lineHeight = CGFloat(lh) }
             let scroll = obj["scroll"] as? Bool ?? false
             cursors(view: obj["view"] as? Int ?? 0, points: points, em: em, animate: !scroll)
         case "show":
@@ -285,6 +288,7 @@ final class Overlay {
         if let v = o["style"] as? String { config.style = v }
         if let v = o["color"] as? String, let c = parseColor(v) { config.color = c }
         if let v = o["width"] as? Double { config.width = CGFloat(v) }
+        if let v = o["opacity"] as? Double { config.opacity = Float(min(max(v, 0.05), 1)) }
         if let v = o["duration_ms"] as? Double { config.duration = max(v, 50) / 1000 }
         if let v = o["min_distance_em"] as? Double { config.minDistanceEm = CGFloat(v) }
         if o.keys.contains("title_offset") { config.titleOffset = (o["title_offset"] as? Double).map { CGFloat($0) } }
@@ -324,16 +328,20 @@ final class Overlay {
         drawCrosshair(points.first)
         guard animate, panel.isVisible else { return }
         let threshold = config.minDistanceEm * max(em, 1)
+        let many = points.count > 1
         for (from, to) in pair(previous: previous, next: points) {
-            if let from = from {
-                if distance(from, to) < threshold { continue }   // zwykłe pisanie: bez animacji
-                if config.style == "rings" {
-                    rings(from: from, to: to)
-                } else {
-                    brush(from: from, to: to)
-                }
-            } else {
+            guard let from = from else {
                 ringsAt(toLayer(to))
+                continue
+            }
+            if distance(from, to) < threshold { continue }   // zwykłe pisanie: bez animacji
+            let a = toLayer(from), b = toLayer(to)
+            switch config.style {
+            case "rings": rings(from: a, to: b)
+            case "brush": brush(from: a, to: b, thin: many)
+            case "rainbow": rainbow(from: a, to: b, thin: many)
+            case "dots": dots(from: a, to: b)
+            default: arc(from: a, to: b, thin: many)
             }
         }
     }
@@ -345,19 +353,33 @@ final class Overlay {
         return next.map { p in (previous.min { distance($0, p) < distance($1, p) }, p) }
     }
 
-    func path(from a: CGPoint, to b: CGPoint) -> CGPath {
-        let path = CGMutablePath()
-        path.move(to: a)
-        let d = distance(a, b)
-        if d > 200 {
-            // łagodny łuk przy dalekich skokach, żeby linia nie zlewała się z wierszem tekstu
-            let mid = CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2)
-            let nx = -(b.y - a.y) / d, ny = (b.x - a.x) / d
-            let bend = min(d * 0.15, 60)
-            path.addQuadCurve(to: b, control: CGPoint(x: mid.x + nx * bend, y: mid.y + ny * bend))
-        } else {
-            path.addLine(to: b)
+    /// Kierunek i wysokość łuku (współrzędne warstwy, y w górę).
+    /// Skok głównie w poziomie: łuk zawsze w górę, ponad wierszem, i wysoki także przy
+    /// krótkim skoku (co najmniej ok. 1,2 linii), żeby nie wyglądał jak przekreślenie.
+    /// Skok głównie w pionie: łuk w prawo, żeby był widoczny, a nie zlewał się z kursorem.
+    func bulge(from a: CGPoint, to b: CGPoint) -> CGVector {
+        let dx = b.x - a.x, dy = b.y - a.y
+        let d = max(hypot(dx, dy), 1)
+        if abs(dx) >= abs(dy) {
+            let h = min(max(lineHeight * 1.2, d * 0.3), 90)
+            return CGVector(dx: 0, dy: h)
         }
+        let h = min(max(lineHeight * 1.5, d * 0.25), 80)
+        return CGVector(dx: h, dy: 0)
+    }
+
+    /// Łuk (krzywa kwadratowa) z wierzchołkiem przesuniętym o bulge; shift przesuwa całość
+    /// równolegle (pasma tęczy).
+    func arcPath(from a: CGPoint, to b: CGPoint, bulge v: CGVector, shift: CGFloat = 0) -> CGPath {
+        let len = max(hypot(v.dx, v.dy), 1)
+        let n = CGVector(dx: v.dx / len * shift, dy: v.dy / len * shift)
+        let a2 = CGPoint(x: a.x + n.dx, y: a.y + n.dy), b2 = CGPoint(x: b.x + n.dx, y: b.y + n.dy)
+        let mid = CGPoint(x: (a2.x + b2.x) / 2, y: (a2.y + b2.y) / 2)
+        // wierzchołek krzywej kwadratowej leży w połowie drogi do punktu kontrolnego
+        let control = CGPoint(x: mid.x + v.dx * 2, y: mid.y + v.dy * 2)
+        let path = CGMutablePath()
+        path.move(to: a2)
+        path.addQuadCurve(to: b2, control: control)
         return path
     }
 
@@ -369,36 +391,29 @@ final class Overlay {
         DispatchQueue.main.asyncAfter(deadline: .now() + lifetime + 0.05) { layer.removeFromSuperlayer() }
     }
 
-    /// Pociągnięcie pędzlem: linia szybko biegnie od starego do nowego miejsca,
-    /// potem cienieje i zwija się w stronę nowego kursora.
-    /// Uproszczenie prototypu: grubość stała wzdłuż linii (bez zwężania ku P0).
-    func brush(from a: CGPoint, to b: CGPoint) {
+    func strokeLayer(_ path: CGPath, color: CGColor, width: CGFloat) -> CAShapeLayer {
         let layer = CAShapeLayer()
         layer.frame = root.bounds
-        layer.path = path(from: toLayer(a), to: toLayer(b))
+        layer.path = path
         layer.fillColor = nil
-        layer.strokeColor = config.color.cgColor
+        layer.strokeColor = color
+        layer.lineWidth = width
         layer.lineCap = .round
         layer.lineJoin = .round
-        // stan końcowy modelu (po animacji warstwa i tak znika)
-        layer.strokeEnd = 1
-        layer.strokeStart = 1
-        layer.lineWidth = 0
+        layer.opacity = 0          // stan po animacji: warstwa i tak zaraz znika
+        return layer
+    }
 
-        let draw = config.duration * 0.3, fade = config.duration * 0.7
+    /// Wspólna animacja linii: szybko „rysuje się” od starego miejsca do nowego,
+    /// a potem zwija się w stronę nowego kursora i blednie.
+    func animateTrail(_ layer: CAShapeLayer, delay: Double = 0) {
+        let draw = config.duration * 0.35, fade = config.duration * 0.65
         let grow = CABasicAnimation(keyPath: "strokeEnd")
         grow.fromValue = 0
         grow.toValue = 1
         grow.duration = draw
         grow.timingFunction = CAMediaTimingFunction(name: .easeOut)
-
-        let thin = CABasicAnimation(keyPath: "lineWidth")
-        thin.fromValue = config.width
-        thin.toValue = 0
-        thin.beginTime = draw
-        thin.duration = fade
-        thin.fillMode = .backwards
-        thin.timingFunction = CAMediaTimingFunction(name: .easeIn)
+        grow.fillMode = .both
 
         let tail = CABasicAnimation(keyPath: "strokeStart")
         tail.fromValue = 0
@@ -408,49 +423,96 @@ final class Overlay {
         tail.fillMode = .backwards
         tail.timingFunction = CAMediaTimingFunction(name: .easeIn)
 
+        let alpha = CAKeyframeAnimation(keyPath: "opacity")
+        alpha.values = [config.opacity, config.opacity, 0]
+        alpha.keyTimes = [0, NSNumber(value: draw / (draw + fade) + 0.1), 1]
+
         let group = CAAnimationGroup()
-        group.animations = [grow, thin, tail]
+        group.animations = [grow, tail, alpha]
         group.duration = draw + fade
-        layer.add(group, forKey: "brush")
-        addTemporary(layer, lifetime: draw + fade)
+        group.beginTime = CACurrentMediaTime() + delay
+        group.fillMode = .backwards
+        layer.add(group, forKey: "trail")
+        addTemporary(layer, lifetime: delay + draw + fade)
+    }
+
+    /// Łuk: cienka, półprzezroczysta linia wysoko nad tekstem.
+    func arc(from a: CGPoint, to b: CGPoint, thin: Bool) {
+        let w = thin ? max(config.width * 0.6, 1) : config.width
+        let layer = strokeLayer(arcPath(from: a, to: b, bulge: bulge(from: a, to: b)),
+                                color: config.color.cgColor, width: w)
+        animateTrail(layer)
+    }
+
+    /// Mała tęcza: kilka cienkich, równoległych łuków w kolorach tęczy (kolor z ustawień pomijany).
+    func rainbow(from a: CGPoint, to b: CGPoint, thin: Bool) {
+        let colors: [(CGFloat, CGFloat, CGFloat)] = [
+            (1.00, 0.23, 0.19), (1.00, 0.58, 0.00), (1.00, 0.84, 0.04),
+            (0.20, 0.78, 0.35), (0.04, 0.52, 1.00), (0.69, 0.32, 0.87),
+        ]
+        let band = thin ? 1.2 : max(config.width * 0.7, 1.5)
+        let v = bulge(from: a, to: b)
+        for (i, c) in colors.enumerated() {
+            // czerwony na zewnątrz łuku, fiolet w środku, jak w prawdziwej tęczy
+            let shift = CGFloat(colors.count - 1 - i) * band - CGFloat(colors.count - 1) * band / 2
+            let layer = strokeLayer(arcPath(from: a, to: b, bulge: v, shift: shift),
+                                    color: NSColor(srgbRed: c.0, green: c.1, blue: c.2, alpha: 1).cgColor,
+                                    width: band)
+            layer.lineCap = .butt
+            animateTrail(layer)
+        }
+    }
+
+    /// Kropki: łuk z okrągłych kropek, jak ślady skoku.
+    func dots(from a: CGPoint, to b: CGPoint) {
+        let size = max(config.width * 1.4, 3)
+        let layer = strokeLayer(arcPath(from: a, to: b, bulge: bulge(from: a, to: b)),
+                                color: config.color.cgColor, width: size)
+        layer.lineDashPattern = [0.01, NSNumber(value: Double(size * 2.6))]
+        animateTrail(layer)
+    }
+
+    /// Pociągnięcie pędzlem: gruba linia, która cienieje (pierwotny styl), teraz też po łuku.
+    func brush(from a: CGPoint, to b: CGPoint, thin: Bool) {
+        let width = (thin ? 0.6 : 1) * max(config.width * 2.5, 4)
+        let layer = strokeLayer(arcPath(from: a, to: b, bulge: bulge(from: a, to: b)),
+                                color: config.color.cgColor, width: width)
+        layer.lineWidth = 0
+        let thinning = CABasicAnimation(keyPath: "lineWidth")
+        thinning.fromValue = width
+        thinning.toValue = 0
+        thinning.beginTime = CACurrentMediaTime() + config.duration * 0.35
+        thinning.duration = config.duration * 0.65
+        thinning.fillMode = .backwards
+        layer.add(thinning, forKey: "thin")
+        animateTrail(layer)
     }
 
     /// Kręgi: cienka przerywana linia od starego miejsca, kręgi w nowym.
     func rings(from a: CGPoint, to b: CGPoint) {
-        let line = CAShapeLayer()
-        line.frame = root.bounds
-        line.path = path(from: toLayer(a), to: toLayer(b))
-        line.fillColor = nil
-        line.strokeColor = config.color.cgColor
-        line.lineWidth = max(config.width / 4, 1.5)
+        let line = strokeLayer(arcPath(from: a, to: b, bulge: bulge(from: a, to: b)),
+                               color: config.color.cgColor, width: max(config.width / 2, 1.5))
         line.lineDashPattern = [6, 5]
-        line.strokeStart = 1
-        let tail = CABasicAnimation(keyPath: "strokeStart")
-        tail.fromValue = 0
-        tail.toValue = 1
-        tail.duration = config.duration
-        tail.timingFunction = CAMediaTimingFunction(name: .easeIn)
-        line.add(tail, forKey: "tail")
-        addTemporary(line, lifetime: config.duration)
-        ringsAt(toLayer(b))
+        animateTrail(line)
+        ringsAt(b)
     }
 
     func ringsAt(_ p: CGPoint) {
-        let radius = max(config.width * 1.5, 10)
+        let radius = max(lineHeight * 0.6, 8)
         for i in 0..<3 {
             let ring = CAShapeLayer()
             ring.frame = CGRect(x: p.x - radius, y: p.y - radius, width: radius * 2, height: radius * 2)
             ring.path = CGPath(ellipseIn: ring.bounds, transform: nil)
             ring.fillColor = nil
             ring.strokeColor = config.color.cgColor
-            ring.lineWidth = 2.5
+            ring.lineWidth = 2
             ring.opacity = 0
 
             let scale = CABasicAnimation(keyPath: "transform.scale")
             scale.fromValue = 0.3
             scale.toValue = 2
             let fade = CABasicAnimation(keyPath: "opacity")
-            fade.fromValue = 1
+            fade.fromValue = config.opacity
             fade.toValue = 0
             let group = CAAnimationGroup()
             group.animations = [scale, fade]

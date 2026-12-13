@@ -108,10 +108,11 @@ def send_config():
     s = settings()
     send({
         "type": "config",
-        "style": s.get("style", "brush"),
-        "color": s.get("color", "#ff3b30"),
-        "width": float(s.get("width", 10)),
-        "duration_ms": float(s.get("duration_ms", 500)),
+        "style": s.get("style", "arc"),
+        "color": s.get("color", "#5ac8fa"),
+        "width": float(s.get("width", 3)),
+        "opacity": float(s.get("opacity", 0.6)),
+        "duration_ms": float(s.get("duration_ms", 600)),
         "min_distance_em": float(s.get("min_distance_em", 2.5)),
         "title_offset": _optional_float(s.get("title_offset")),
         "crosshair": bool(s.get("crosshair", False)),
@@ -198,6 +199,7 @@ def push(view):
         "pid": os.getppid(),   # host wtyczek jest procesem potomnym Sublime Text
         "view": view.id(),
         "em": view.em_width() * _ui_scale,
+        "line_h": view.line_height() * _ui_scale,
         "cursors": points,
         "scroll": not selection_changed,
     })
@@ -256,6 +258,43 @@ class CursorOverlayToggleCommand(sublime_plugin.ApplicationCommand):
 
     def is_checked(self, enable=None):
         return _enabled
+
+
+STYLES = [
+    ("arc", "Łuk", "cienka, półprzezroczysta linia wysoko nad tekstem"),
+    ("rainbow", "Tęcza", "kilka cienkich łuków w kolorach tęczy"),
+    ("dots", "Kropki", "łuk z kropek, jak ślady skoku"),
+    ("rings", "Kręgi", "przerywany łuk i rozchodzące się kręgi w nowym miejscu"),
+    ("brush", "Pędzel", "gruba linia, która cienieje (pierwotny styl)"),
+]
+
+
+class CursorOverlayChooseStyleCommand(sublime_plugin.WindowCommand):
+    """Wybór stylu z podglądem: przesuwanie po liście od razu zmienia styl, Enter zapisuje,
+    Esc przywraca poprzedni. Podczas wyboru przeskakuj kursorem, żeby zobaczyć animację."""
+
+    def run(self):
+        s = settings()
+        original = s.get("style", "arc")
+        keys = [k for k, _, _ in STYLES]
+        items = [sublime.QuickPanelItem(name, details=desc, annotation=key)
+                 for key, name, desc in STYLES]
+        if not _enabled:
+            set_enabled(True)
+
+        def preview(index):
+            if index >= 0:
+                s.set("style", keys[index])   # bez zapisu: on_change wyśle config do helpera
+
+        def done(index):
+            if index < 0:
+                s.set("style", original)
+            else:
+                s.set("style", keys[index])
+                sublime.save_settings(SETTINGS_FILE)
+
+        selected = keys.index(original) if original in keys else 0
+        self.window.show_quick_panel(items, done, selected_index=selected, on_highlight=preview)
 
 
 class CursorOverlayDebugCommand(sublime_plugin.WindowCommand):
