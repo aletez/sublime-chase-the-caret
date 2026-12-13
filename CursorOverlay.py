@@ -23,6 +23,7 @@ _proc = None
 _restarts = 0
 _generation = 0
 _last_sent = None
+_last_sel = None
 
 
 def settings():
@@ -154,23 +155,32 @@ def cursor_points(view):
     return points
 
 
-def push(view, scroll=False):
-    """Wysyła pozycje kursorów. scroll=True: tylko aktualizacja po przewinięciu, bez animacji."""
-    global _last_sent
+def push(view):
+    """Wysyła pozycje kursorów, jeśli się zmieniły.
+
+    Animacja należy się tylko wtedy, gdy zmieniło się zaznaczenie. Gdy zmieniło się
+    samo położenie na ekranie (przewinięcie), helper tylko przesuwa punkty. O tym decyduje
+    porównanie zaznaczenia, a nie to, kto wywołał push (zdarzenie czy timer): timer co 50 ms
+    potrafi zauważyć nowe zaznaczenie przed zdarzeniem i wtedy animacja by przepadła.
+    """
+    global _last_sent, _last_sel
     if not _enabled or not is_main_view(view):
         return
     points = cursor_points(view)
+    sel = (view.id(), tuple((r.a, r.b) for r in view.sel()))
     key = (view.id(), view.viewport_position(), tuple(tuple(p) for p in points))
-    if key == _last_sent:
+    if key == _last_sent and sel == _last_sel:
         return
+    selection_changed = sel != _last_sel
     _last_sent = key
+    _last_sel = sel
     send({
         "type": "cursors",
         "pid": os.getppid(),   # host wtyczek jest procesem potomnym Sublime Text
         "view": view.id(),
         "em": view.em_width(),
         "cursors": points,
-        "scroll": scroll,
+        "scroll": not selection_changed,
     })
 
 
@@ -179,7 +189,7 @@ def _tick(generation):
         return
     window = sublime.active_window()
     if window is not None:
-        push(window.active_view(), scroll=True)
+        push(window.active_view())
     sublime.set_timeout(lambda: _tick(generation), POLL_MS)
 
 
@@ -199,7 +209,7 @@ def update_all_statuses():
 
 
 def set_enabled(on):
-    global _enabled, _generation, _restarts, _last_sent
+    global _enabled, _generation, _restarts, _last_sent, _last_sel
     if on == _enabled:
         return
     if on:
@@ -208,6 +218,7 @@ def set_enabled(on):
             return
         _enabled = True
         _last_sent = None
+        _last_sel = None
         send({"type": "show"})
         _generation += 1
         _tick(_generation)
