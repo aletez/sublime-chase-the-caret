@@ -33,8 +33,8 @@ struct Config {
     var thick = false            // "thickness": "thin" albo "thick"
     var sound = false            // dźwięk tęczy
     var landingRings = true      // linia: kręgi w miejscu lądowania
-    var opacity: Float = 0.6
-    var duration: Double = 0.6
+    var opacity: Float = 0.4
+    var duration: Double = 0.4
     var minDistanceEm: CGFloat = 2.5
     var titleOffset: CGFloat? = nil   // nil: automatycznie (pasek tytułu albo 0 na pełnym ekranie)
     var crosshair = false
@@ -422,7 +422,7 @@ final class Overlay {
             if config.style == "rainbow" {
                 rainbow(from: a, to: b)
                 if config.sound && !played {   // jeden dźwięk na skok, nawet przy wielu kursorach
-                    sound.play(flight: config.duration * 0.35)
+                    sound.play(flight: Overlay.rainbowFlight)
                     played = true
                 }
             } else {
@@ -589,7 +589,9 @@ final class Overlay {
         ]
         let band = max((lineHeight * 0.1).rounded(), 1.5)
         let v = bulge(from: a, to: b)
-        let draw = config.duration * 0.35, fade = config.duration * 0.65
+        // lot tęczy ma stały czas, bo do niego są zgrane dzwoneczki i pyknięcie (Kuba: „dźwięk
+        // perfekt”); duration_ms skraca tylko gaśnięcie
+        let draw = Overlay.rainbowFlight, fade = config.duration * 0.65
         for (i, c) in colors.enumerated() {
             // czerwony na zewnątrz łuku, fiolet w środku, jak w prawdziwej tęczy
             let offset = (CGFloat(colors.count - 1) / 2 - CGFloat(i)) * band
@@ -688,6 +690,9 @@ final class Overlay {
         layer.add(group, forKey: "cloud")
         addTemporary(layer, lifetime: start + life)
     }
+
+    /// Czas lotu tęczy w sekundach (stały, zgrany z dźwiękiem).
+    static let rainbowFlight = 0.21
 
     /// Ułamek czasu lotu, w którym chmurka „pyka” (dźwięk pyknięcia gra w tej samej chwili).
     static let popAt = 0.8
