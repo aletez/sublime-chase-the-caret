@@ -146,7 +146,8 @@ final class RainbowSound {
         let key = Int(flight * 1000)
         let buffer = cache[key] ?? render(flight: flight)
         cache[key] = buffer
-        player.scheduleBuffer(buffer, at: nil, options: [], completionHandler: nil)
+        // .interrupts: nowy skok przerywa poprzedni dźwięk zamiast czekać w kolejce
+        player.scheduleBuffer(buffer, at: nil, options: [.interrupts], completionHandler: nil)
         if !player.isPlaying { player.play() }
     }
 
@@ -509,7 +510,8 @@ final class Overlay {
         width = max(width, 1.5)
         let pts = arcPoints(from: a, to: b, bulge: bulge(from: a, to: b))
         let layer = strokeLayer(pathThrough(pts), color: config.color.cgColor, width: width)
-        let draw = config.duration * 0.35, shrink = config.duration * 0.65
+        // znikanie 2× szybsze niż w pierwszej wersji (uwaga Kuby: „znika dwa razy za wolno”)
+        let draw = config.duration * 0.35, shrink = config.duration * 0.65 / 2
 
         let grow = CABasicAnimation(keyPath: "strokeEnd")
         grow.fromValue = 0
