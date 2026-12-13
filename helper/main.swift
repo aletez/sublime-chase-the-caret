@@ -32,6 +32,7 @@ struct Config {
     var color = lineColors["blue"]!
     var thick = false            // "thickness": "thin" albo "thick"
     var sound = false            // dźwięk tęczy
+    var landingRings = true      // linia: kręgi w miejscu lądowania
     var opacity: Float = 0.6
     var duration: Double = 0.6
     var minDistanceEm: CGFloat = 2.5
@@ -369,6 +370,7 @@ final class Overlay {
         if let v = o["style"] as? String { config.style = v }
         if let v = o["color"] as? String, let c = lineColors[v] ?? parseColor(v) { config.color = c }
         if let v = o["thickness"] as? String { config.thick = (v == "thick") }
+        if let v = o["landing_rings"] as? Bool { config.landingRings = v }
         if let v = o["sound"] as? Bool { config.sound = v; if v { sound.prepare() } }
         if let v = o["opacity"] as? Double { config.opacity = Float(min(max(v, 0.05), 1)) }
         if let v = o["duration_ms"] as? Double { config.duration = max(v, 50) / 1000 }
@@ -542,6 +544,36 @@ final class Overlay {
         group.duration = draw + shrink
         layer.add(group, forKey: "line")
         addTemporary(layer, lifetime: draw + shrink)
+        if config.landingRings { landingRings(at: b, delay: draw * 0.9, width: width) }
+    }
+
+    /// Kręgi lądowania: gdy głowa linii dociera do kursora, rozchodzą się dwa cienkie kręgi
+    /// w kolorze linii (jak kręgi na wodzie).
+    func landingRings(at p: CGPoint, delay: Double, width: CGFloat) {
+        let radius = lineHeight * 0.5
+        for i in 0..<2 {
+            let ring = CAShapeLayer()
+            ring.frame = CGRect(x: p.x - radius, y: p.y - radius, width: radius * 2, height: radius * 2)
+            ring.path = CGPath(ellipseIn: ring.bounds, transform: nil)
+            ring.fillColor = nil
+            ring.strokeColor = config.color.cgColor
+            ring.lineWidth = max(min(width * 0.6, 3), 1.2)
+            ring.opacity = 0
+            let scale = CABasicAnimation(keyPath: "transform.scale")
+            scale.fromValue = 0.2
+            scale.toValue = 1.6
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = config.opacity
+            fade.toValue = 0
+            let group = CAAnimationGroup()
+            group.animations = [scale, fade]
+            group.duration = 0.45
+            group.beginTime = CACurrentMediaTime() + delay + Double(i) * 0.12
+            group.fillMode = .backwards
+            group.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            ring.add(group, forKey: "landing")
+            addTemporary(ring, lifetime: delay + Double(i) * 0.12 + 0.45)
+        }
     }
 
     /// Mała tęcza: sześć równoległych pasm (stała szerokość na całej długości) biegnie łukiem

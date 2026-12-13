@@ -1,6 +1,7 @@
 [
 	{ "caption": "Cursor Overlay: Toggle", "command": "cursor_overlay_toggle" },
 	{ "caption": "Cursor Overlay: Choose Style", "command": "cursor_overlay_choose_style" },
+	{ "caption": "Cursor Overlay: Toggle Landing Rings", "command": "cursor_overlay_toggle_landing_rings" },
 	{ "caption": "Cursor Overlay: Toggle Rainbow Sound", "command": "cursor_overlay_toggle_sound" },
 	{ "caption": "Cursor Overlay: Debug Coordinates", "command": "cursor_overlay_debug" },
 	{

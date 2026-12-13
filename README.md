@@ -5,7 +5,8 @@ Każdy skok kursora rysuje łuk od poprzedniego miejsca do nowego, ponad wiersze
 w poziomie i z boku przy skokach w pionie. Dwa style:
 
 - **linia** (`line`, domyślny): biegnie łukiem, potem cienieje i skraca się od tyłu;
-  dwie grubości (`thin`, `thick`) i trzy kolory (`blue`, `amber`, `pink`),
+  dwie grubości (`thin`, `thick`) i trzy kolory (`blue`, `amber`, `pink`); przy lądowaniu
+  rozchodzą się kręgi (`landing_rings`, komenda **Cursor Overlay: Toggle Landing Rings**),
 - **tęcza** (`rainbow`): sześć pasm stałej szerokości zakończonych pikselową chmurką;
   opcjonalny dźwięk (dzwoneczki w locie i pyknięcie chmurki), syntetyzowany w helperze.
 

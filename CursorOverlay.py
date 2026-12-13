@@ -112,6 +112,7 @@ def send_config():
         "color": s.get("color", "blue"),
         "thickness": s.get("thickness", "thin"),
         "sound": bool(s.get("sound", False)),
+        "landing_rings": bool(s.get("landing_rings", True)),
         "opacity": float(s.get("opacity", 0.6)),
         "duration_ms": float(s.get("duration_ms", 600)),
         "min_distance_em": float(s.get("min_distance_em", 2.5)),
@@ -316,6 +317,20 @@ class CursorOverlayChooseStyleCommand(sublime_plugin.WindowCommand):
                 selected = i
                 break
         self.window.show_quick_panel(items, done, selected_index=selected, on_highlight=preview)
+
+
+class CursorOverlayToggleLandingRingsCommand(sublime_plugin.ApplicationCommand):
+    """Włącza i wyłącza kręgi w miejscu, gdzie ląduje linia."""
+
+    def run(self):
+        s = settings()
+        s.set("landing_rings", not s.get("landing_rings", True))
+        sublime.save_settings(SETTINGS_FILE)
+        sublime.status_message("Cursor Overlay: kręgi lądowania {}".format(
+            "włączone" if s.get("landing_rings") else "wyłączone"))
+
+    def is_checked(self):
+        return bool(settings().get("landing_rings", True))
 
 
 class CursorOverlayToggleSoundCommand(sublime_plugin.ApplicationCommand):

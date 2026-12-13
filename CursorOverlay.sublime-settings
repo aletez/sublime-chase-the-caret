@@ -10,6 +10,10 @@
 	// Linia: "blue", "amber" albo "pink".
 	"color": "blue",
 
+	// Linia: kręgi w miejscu lądowania
+	// (paleta komend: "Cursor Overlay: Toggle Landing Rings").
+	"landing_rings": true,
+
 	// Tęcza: dzwoneczki w czasie lotu i pyknięcie chmurki
 	// (paleta komend: "Cursor Overlay: Toggle Rainbow Sound").
 	"sound": false,
