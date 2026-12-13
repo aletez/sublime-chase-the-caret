@@ -152,21 +152,28 @@ final class StyleSound {
 
     /// kind: "chimes", "saber" albo "cartoon"; flight: czas lotu do nowego miejsca,
     /// vanish: czas znikania po locie.
-    func play(_ kind: String, flight: Double, vanish: Double) {
+    /// voices > 1 (kilka kursorów naraz): dźwięk powtarza się do 4 razy, co 45 ms i za
+    /// każdym razem o tercję wielką wyżej, ciszej, żeby nie sumował się w hałas.
+    func play(_ kind: String, flight: Double, vanish: Double, voices: Int = 1) {
         prepare()
         guard ready else { return }
-        let key = "\(kind)-\(Int(flight * 1000))-\(Int(vanish * 1000))"
-        let buffer: AVAudioPCMBuffer
+        let n = min(max(voices, 1), 4)
+        let key = "\(kind)-\(Int(flight * 1000))-\(Int(vanish * 1000))-\(n)"
+        let result: AVAudioPCMBuffer
         if let cached = cache[key] {
-            buffer = cached
+            result = cached
         } else {
+            var buffer: AVAudioPCMBuffer
             switch kind {
             case "saber": buffer = renderSaber(flight: flight, vanish: vanish)
             case "cartoon": buffer = renderCartoon(flight: flight)
             default: buffer = render(flight: flight)
             }
+            if n > 1 { buffer = chorus(buffer, voices: n) }
             cache[key] = buffer
+            result = buffer
         }
+        let buffer = result
         // .interrupts: nowy skok przerywa poprzedni dźwięk zamiast czekać w kolejce
         player.scheduleBuffer(buffer, at: nil, options: [.interrupts], completionHandler: nil)
         if !player.isPlaying { player.play() }
@@ -175,6 +182,29 @@ final class StyleSound {
     /// Cztery dzwoneczki (E6, G#6, B6, E7) rozłożone na czas lotu i „pyk” w chwili pojawienia
     /// się chmurki. Dzwoneczek: ton podstawowy i nieharmoniczny alikwot (×2,76) z wykładniczym
     /// wygasaniem; pyk: krótki ton opadający z ok. 900 do 250 Hz.
+    /// Kopie dźwięku: każda następna 45 ms później i o tercję wielką (×1,26) wyżej.
+    private func chorus(_ source: AVAudioPCMBuffer, voices: Int) -> AVAudioPCMBuffer {
+        let rate = format.sampleRate
+        let src = source.floatChannelData![0], length = Int(source.frameLength)
+        let step = Int(0.045 * rate)
+        let (buffer, out, frames) = makeBuffer(seconds: Double(length + step * (voices - 1)) / rate)
+        let gain = Float(1 / sqrt(Double(voices)))
+        for v in 0..<voices {
+            let speed = pow(1.26, Double(v))   // wyżej = szybciej odtworzone
+            let start = step * v
+            var i = 0
+            while true {
+                let pos = Double(i) * speed
+                let j = Int(pos)
+                guard j + 1 < length, start + i < frames else { break }
+                let frac = Float(pos - Double(j))
+                out[start + i] += gain * (src[j] * (1 - frac) + src[j + 1] * frac)
+                i += 1
+            }
+        }
+        return buffer
+    }
+
     private func makeBuffer(seconds: Double) -> (AVAudioPCMBuffer, UnsafeMutablePointer<Float>, Int) {
         let frames = AVAudioFrameCount(seconds * format.sampleRate)
         let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames)!
@@ -519,7 +549,7 @@ final class Overlay {
         guard animate, panel.isVisible else { return }
         let threshold = config.minDistanceEm * max(em, 1)
         let many = points.count > 1
-        var played = false
+        var moved = 0
         for (from, to) in pair(previous: previous, next: points) {
             // bez poprzedniego miejsca (nowy widok, nowy kursor) nic nie rysujemy
             guard let from = from, distance(from, to) >= threshold else { continue }
@@ -529,11 +559,12 @@ final class Overlay {
             } else {
                 line(from: a, to: b, many: many)
             }
-            if config.sound != "none" && !played {   // jeden dźwięk na skok, nawet przy wielu kursorach
-                let flight = config.kind == "rainbow" ? Overlay.rainbowFlight : config.draw
-                sound.play(config.sound, flight: flight, vanish: config.vanish)
-                played = true
-            }
+            moved += 1
+        }
+        // jeden dźwięk na skok; przy kilku kursorach powtórzony w górę (do 4 głosów)
+        if config.sound != "none" && moved > 0 {
+            let flight = config.kind == "rainbow" ? Overlay.rainbowFlight : config.draw
+            sound.play(config.sound, flight: flight, vanish: config.vanish, voices: moved)
         }
     }
 
