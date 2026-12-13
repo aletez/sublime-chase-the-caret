@@ -1,0 +1,107 @@
+{
+	// Name of the animation style. Pick it in the Command Palette with
+	// "Cursor Overlay: Choose Style" (live preview). Names come from "styles" and "user_styles".
+	"style": "Line",
+
+	// Built-in styles. To change one or make your own, copy an entry into "user_styles"
+	// in your user settings, give it your own name and change any of its keys.
+	// Keys of a style:
+	//   "name"              shown in Choose Style
+	//   "description"       optional, shown under the name
+	//   "kind"              "line" or "rainbow"
+	//   "color"             line only: #rrggbb or #rrggbbaa
+	//   "width"             line only: width in points
+	//   "opacity"           from 0.05 (barely visible) to 1 (solid)
+	//   "draw_ms"           line only: flight from the old cursor position to the new one
+	//                       (the rainbow always flies 210 ms, in sync with its sound)
+	//   "vanish_ms"         time to disappear after the flight
+	//   "ending"            line only: how the line vanishes while it shortens from its tail,
+	//                       "thin" (thins to nothing) or "fade" (fades out)
+	//   "arc"               "low" or "high"
+	//   "landing"           effect where the cursor lands: "rings" (ripples), "flash" (a glow),
+	//                       "cloud" (a pixel-art cloud) or "none"
+	//   "sound"             "cartoon" (slide whistle and a boing), "saber" (a humming energy
+	//                       sword swing), "chimes" (bells and a pop) or "none"
+	// A style without some keys gets the defaults of its kind.
+	"styles": [
+		{
+			"name": "Line",
+			"description": "flies along an arc, then thins and shrinks from its tail",
+			"kind": "line",
+			"color": "#5ac8fa",   // blue
+			// "color": "#ffb333",   // amber
+			// "color": "#ff73b3",   // pink
+			"width": 3,
+			"opacity": 0.4,
+			"draw_ms": 140,
+			"vanish_ms": 130,
+			"ending": "thin",
+			"arc": "low",
+			"landing": "rings",
+			"sound": "cartoon",
+		},
+		{
+			"name": "Arc",
+			"description": "a thin, higher arc that shrinks from its tail and fades out",
+			"kind": "line",
+			"color": "#5ac8fa",
+			"width": 3,
+			"opacity": 0.6,
+			"draw_ms": 210,
+			"vanish_ms": 390,
+			"ending": "fade",
+			"arc": "high",
+			"landing": "flash",
+			"sound": "saber",
+		},
+		{
+			"name": "Rainbow",
+			"description": "a small constant-width rainbow ending in a pixel-art cloud",
+			"kind": "rainbow",
+			"opacity": 0.4,
+			"vanish_ms": 260,
+			"arc": "low",
+			"landing": "cloud",
+			"sound": "chimes",
+		},
+	],
+
+	// Your own styles, in the same form as "styles". They appear in Choose Style
+	// after the built-in ones; a style with the name of a built-in one replaces it. Example:
+	// "user_styles": [
+	// 	{
+	// 		"name": "Thick amber",
+	// 		"kind": "line",
+	// 		"color": "#ffb333",
+	// 		"width": 8,
+	// 		"opacity": 0.5,
+	// 		"draw_ms": 180,
+	// 		"vanish_ms": 200,
+	// 	},
+	// ],
+	"user_styles": [],
+
+	// The overlay hides while one of these commands scrolls the view (exact names) and
+	// comes back 0.4 s after the last scroll, without a tail. Add your own commands
+	// that call scroll_lines internally.
+	"pause_on_commands": ["scroll_lines"],
+
+	// Jumps shorter than this many character widths (normal typing) are not animated.
+	// 2.5 em also skips moving one line with an arrow key (a line is about 2 em high).
+	"min_distance_em": 2.5,
+
+	// Above this many cursors, only the primary cursor is animated.
+	"max_cursors": 10,
+
+	// Vertical offset between Sublime's window coordinates and the Quartz window frame.
+	// "auto": measured from mouse clicks in the text; until two clicks are seen, the
+	// AppKit title bar height is used (32 pt on macOS 26), and 0 in full screen.
+	// Set a number if the calibration crosshair is too high or too low.
+	"title_offset": "auto",
+
+	// Calibration crosshair drawn where the overlay thinks the cursor is.
+	"crosshair": false,
+
+	// Hide the overlay when Sublime is not the frontmost app.
+	"only_when_frontmost": true,
+}

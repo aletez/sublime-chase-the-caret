@@ -1,0 +1,493 @@
+"""Cursor Overlay: an overlay that draws attention to the text cursor during screen sharing (macOS).
+
+The plugin computes cursor positions in window coordinates (View.text_to_window) and sends
+them to the helper (helper/main.swift), which adds the window's position on screen and draws
+the animation.
+"""
+import json
+import os
+import time
+import subprocess
+import threading
+
+import sublime
+import sublime_plugin
+
+PKG_DIR = os.path.dirname(os.path.abspath(__file__))
+HELPER_PATH = os.path.join(PKG_DIR, "helper", "bin", "cursor-overlay-helper")
+SETTINGS_FILE = "CursorOverlay.sublime-settings"
+STATUS_KEY = "cursor_overlay"
+POLL_MS = 50
+MAX_RESTARTS = 3
+
+_enabled = False
+_proc = None
+_restarts = 0
+_generation = 0
+_last_sent = None
+_last_sel = None
+_paused_until = 0.0      # the overlay stays hidden until this time (time.monotonic), e.g. during scroll_lines
+_paused = False
+SCROLL_PAUSE_S = 0.4     # the overlay comes back this long after the last scroll_lines
+
+
+def settings():
+    return sublime.load_settings(SETTINGS_FILE)
+
+
+def log(message):
+    print("[CursorOverlay] " + message)
+
+
+# --- helper ---------------------------------------------------------------
+
+def _pump_stderr(proc):
+    for raw in iter(proc.stderr.readline, b""):
+        log("helper: " + raw.decode("utf-8", "replace").rstrip())
+
+
+def helper_running():
+    return _proc is not None and _proc.poll() is None
+
+
+def start_helper():
+    global _proc
+    if helper_running():
+        return True
+    if sublime.platform() != "osx":
+        sublime.error_message("Cursor Overlay works only on macOS.")
+        return False
+    if not os.path.exists(HELPER_PATH):
+        sublime.error_message(
+            "Helper not found:\n{}\n\nBuild it with helper/build.sh.".format(HELPER_PATH))
+        return False
+    _proc = subprocess.Popen(
+        [HELPER_PATH],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+    )
+    threading.Thread(target=_pump_stderr, args=(_proc,), daemon=True).start()
+    send_config()
+    return True
+
+
+def send(message):
+    global _proc, _restarts
+    if not helper_running():
+        if not _enabled or _restarts >= MAX_RESTARTS:
+            return
+        _restarts += 1
+        log("helper is not running, restarting it ({}/{})".format(_restarts, MAX_RESTARTS))
+        if not start_helper():
+            return
+        _write({"type": "show"})
+    _write(message)
+
+
+def _write(message):
+    global _proc
+    try:
+        _proc.stdin.write((json.dumps(message) + "\n").encode("utf-8"))
+        _proc.stdin.flush()
+    except (OSError, AttributeError) as e:
+        log("writing to the helper failed: {}".format(e))
+        _proc = None
+
+
+def stop_helper():
+    global _proc
+    proc, _proc = _proc, None
+    if proc is None:
+        return
+    try:
+        proc.stdin.write(b'{"type": "quit"}\n')
+        proc.stdin.flush()
+        proc.stdin.close()
+        proc.wait(timeout=1)
+    except Exception:
+        proc.kill()
+
+
+# Values for keys missing from a style entry (e.g. a user style), by kind.
+STYLE_DEFAULTS = {
+    "line": {
+        "color": "#5ac8fa", "width": 3, "opacity": 0.4,
+        "draw_ms": 140, "vanish_ms": 130,
+        "ending": "thin", "arc": "low",
+        "landing": "rings", "sound": "none",
+    },
+    "rainbow": {
+        "opacity": 0.4, "vanish_ms": 260, "arc": "low", "landing": "cloud", "sound": "none",
+    },
+}
+
+# "ending": how the line vanishes after its flight (it always shortens from its tail)
+ENDINGS = {
+    "thin": {"thin_out": True, "shrink_from_tail": True, "fade_out": False},
+    "fade": {"thin_out": False, "shrink_from_tail": True, "fade_out": True},
+}
+
+# "arc": arc height as a fraction of the jump distance, bounded in line heights
+ARCS = {
+    "low": {"arc_height": 0.2, "arc_min_lines": 1.2, "arc_max_lines": 2.5,
+            "side_height": 0.2, "side_min_lines": 1.5, "side_max_lines": 3},
+    "high": {"arc_height": 0.3, "arc_min_lines": 1.2, "arc_max_lines": 4.3,
+             "side_height": 0.25, "side_min_lines": 1.5, "side_max_lines": 3.8},
+}
+
+
+def all_styles():
+    """Styles to choose from: built-in ones ("styles") first, then the user's ("user_styles").
+    A user style with the same name replaces the built-in one in its place."""
+    s = settings()
+    result = []
+    for entry in list(s.get("styles", [])) + list(s.get("user_styles", [])):
+        if not isinstance(entry, dict) or not entry.get("name"):
+            continue
+        name = str(entry["name"])
+        for i, existing in enumerate(result):
+            if existing["name"].lower() == name.lower():
+                result[i] = entry
+                break
+        else:
+            result.append(entry)
+    return result
+
+
+def current_style():
+    """The selected style's entry ("style" is its name), filled in with the defaults of its kind."""
+    styles = all_styles()
+    wanted = str(settings().get("style", "")).lower()
+    entry = next((e for e in styles if e["name"].lower() == wanted), None)
+    if entry is None:
+        # older settings: "style": "line" / "rainbow" meant the kind
+        entry = next((e for e in styles if e.get("kind") == wanted), None)
+    if entry is None:
+        if wanted:
+            log("no style named {!r}, using the first one".format(settings().get("style")))
+        entry = styles[0] if styles else {"name": "Line", "kind": "line"}
+    kind = entry.get("kind", "line")
+    if kind not in STYLE_DEFAULTS:
+        log("unknown kind {!r} in style {!r}, using \"line\"".format(kind, entry["name"]))
+        kind = "line"
+    style = dict(STYLE_DEFAULTS[kind])
+    style.update(entry)
+    style["kind"] = kind
+    # older keys: "landing_rings": true/false, "sound": true/false
+    if "landing" not in entry and "landing_rings" in entry:
+        style["landing"] = "rings" if entry["landing_rings"] else "none"
+    if style.get("landing") in (False, None):
+        style["landing"] = "none"
+    if style.get("sound") is True:
+        style["sound"] = "chimes" if kind == "rainbow" else "cartoon"
+    if style.get("sound") in (False, None):
+        style["sound"] = "none"
+    return style
+
+
+def send_config():
+    s = settings()
+    st = current_style()
+    ending = ENDINGS.get(st.get("ending"), ENDINGS["thin"])
+    arc = ARCS.get(st.get("arc"), ARCS["low"])
+    send({
+        "type": "config",
+        "kind": st["kind"],
+        "color": st.get("color", "#5ac8fa"),
+        "width": float(st.get("width", 3)) * _ui_scale,
+        "sound": str(st["sound"]),
+        "landing": str(st["landing"]),
+        "opacity": float(st["opacity"]),
+        "draw_ms": float(st.get("draw_ms", 140)),
+        "vanish_ms": float(st["vanish_ms"]),
+        **ending,
+        **arc,
+        "min_distance_em": float(s.get("min_distance_em", 2.5)),
+        "title_offset": _optional_float(s.get("title_offset")),
+        "crosshair": bool(s.get("crosshair", False)),
+        "only_when_frontmost": bool(s.get("only_when_frontmost", True)),
+    })
+
+
+def _optional_float(value):
+    """None or "auto" -> None (the helper works it out itself), otherwise a number."""
+    if value is None or value == "auto":
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        log("title_offset must be a number or \"auto\", got: {!r}".format(value))
+        return None
+
+
+# --- cursors --------------------------------------------------------------
+
+def is_main_view(view):
+    if view is None or view.settings().get("is_widget"):
+        return False
+    window = view.window()
+    return window is not None and window.active_view() == view
+
+
+# Coordinates from the API (text_to_window, args["event"]) are in DIP, and with ui_scale != 1
+# one DIP is ui_scale screen points (measured with ui_scale 1.5 on macOS 26).
+# ui_scale takes effect only after restarting Sublime, so it is read once, when the plugin loads.
+_ui_scale = 1.0
+
+
+def read_ui_scale():
+    global _ui_scale
+    try:
+        value = float(sublime.load_settings("Preferences.sublime-settings").get("ui_scale", 1.0))
+    except (TypeError, ValueError):
+        value = 1.0
+    _ui_scale = value if value > 0 else 1.0
+
+
+def to_points(x, y):
+    return x * _ui_scale, y * _ui_scale
+
+
+def cursor_points(view):
+    """Cursor centres in window coordinates (y down). Above the limit, only the primary cursor."""
+    sel = list(view.sel())
+    if len(sel) > settings().get("max_cursors", 10):
+        sel = sel[:1]
+    visible = view.visible_region()
+    half_line = view.line_height() / 2
+    points = []
+    for region in sel:
+        if not visible.contains(region.b):
+            continue
+        x, y = to_points(*view.text_to_window(region.b))
+        points.append([round(x, 1), round(y + half_line * _ui_scale, 1)])
+    return points
+
+
+def push(view):
+    """Sends cursor positions if they changed.
+
+    An animation is due only when the selection changed. When only the position on screen
+    changed (scrolling), the helper just moves the points. This is decided by comparing the
+    selection, not by who called push (event or timer): the 50 ms timer can notice a new
+    selection before the event does, and the animation would then be lost.
+    """
+    global _last_sent, _last_sel
+    if not _enabled or not is_main_view(view):
+        return
+    sel = (view.id(), tuple((r.a, r.b) for r in view.sel()))
+    if _paused:
+        _last_sel = sel   # a selection change during the pause gives no tail after resuming
+        return
+    points = cursor_points(view)
+    key = (view.id(), view.viewport_position(), tuple(tuple(p) for p in points))
+    if key == _last_sent and sel == _last_sel:
+        return
+    selection_changed = sel != _last_sel
+    _last_sent = key
+    _last_sel = sel
+    send({
+        "type": "cursors",
+        "pid": os.getppid(),   # the plugin host is a child process of Sublime Text
+        "view": view.id(),
+        "em": view.em_width() * _ui_scale,
+        "line_h": view.line_height() * _ui_scale,
+        "cursors": points,
+        "scroll": not selection_changed,
+    })
+
+
+def is_scroll_command(name):
+    """A scrolling command that hides the overlay. We check the name of the command bound
+    to the key, because scroll_lines run from another command (e.g. a user's own command)
+    does not go through on_text_command. Exact names, not fragments: scroll_extend moves
+    the cursor and should draw a tail."""
+    return name in settings().get("pause_on_commands", ["scroll_lines"])
+
+
+def pause_for_scroll(view):
+    """Scrolling: hide the overlay and show it again shortly after the last scroll,
+    without a tail animation."""
+    global _paused, _paused_until
+    _paused_until = time.monotonic() + SCROLL_PAUSE_S
+    if not _paused:
+        _paused = True
+        send({"type": "hide"})
+        sublime.set_timeout(lambda: _resume_after_scroll(_generation), int(SCROLL_PAUSE_S * 1000))
+
+
+def _resume_after_scroll(generation):
+    global _paused, _last_sent
+    if generation != _generation or not _paused:
+        return
+    left = _paused_until - time.monotonic()
+    if left > 0:
+        sublime.set_timeout(lambda: _resume_after_scroll(generation), int(left * 1000) + 10)
+        return
+    _paused = False
+    if not _enabled:
+        return
+    _last_sent = None
+    send({"type": "show"})
+    window = sublime.active_window()
+    if window is not None:
+        push(window.active_view())
+
+
+def _tick(generation):
+    if not _enabled or generation != _generation:
+        return
+    window = sublime.active_window()
+    if window is not None:
+        push(window.active_view())
+    sublime.set_timeout(lambda: _tick(generation), POLL_MS)
+
+
+def update_status(view):
+    if view is None:
+        return
+    if _enabled:
+        view.set_status(STATUS_KEY, "● Overlay")
+    else:
+        view.erase_status(STATUS_KEY)
+
+
+def update_all_statuses():
+    for window in sublime.windows():
+        for view in window.views():
+            update_status(view)
+
+
+def set_enabled(on):
+    global _enabled, _generation, _restarts, _last_sent, _last_sel, _paused
+    if on == _enabled:
+        return
+    if on:
+        _restarts = 0
+        if not start_helper():
+            return
+        _enabled = True
+        _last_sent = None
+        _last_sel = None
+        _paused = False
+        send({"type": "show"})
+        _generation += 1
+        _tick(_generation)
+    else:
+        _enabled = False
+        # the helper quits, so that after a rebuild toggling the overlay off and on is enough
+        stop_helper()
+    update_all_statuses()
+
+
+# --- commands and events -------------------------------------------------
+
+class CursorOverlayToggleCommand(sublime_plugin.ApplicationCommand):
+    def run(self, enable=None):
+        set_enabled(not _enabled if enable is None else bool(enable))
+
+    def is_checked(self, enable=None):
+        return _enabled
+
+
+KIND_NAMES = {"line": "line", "rainbow": "rainbow"}
+
+
+class CursorOverlayChooseStyleCommand(sublime_plugin.WindowCommand):
+    """Choose a style by name (built-in and user styles) with live preview: moving through
+    the list changes the style at once, Enter saves it, Esc restores the previous one.
+    Jump the cursor around while choosing to see the animation."""
+
+    def run(self):
+        s = settings()
+        original = s.get("style", "")
+        styles = all_styles()
+        if not styles:
+            sublime.status_message("Cursor Overlay: no styles in the settings")
+            return
+        names = [e["name"] for e in styles]
+        user = {str(e.get("name", "")).lower() for e in s.get("user_styles", []) if isinstance(e, dict)}
+        items = []
+        for e in styles:
+            kind = KIND_NAMES.get(e.get("kind", "line"), e.get("kind", ""))
+            annotation = "user" if e["name"].lower() in user else ""
+            items.append(sublime.QuickPanelItem(e["name"], details=e.get("description", ""),
+                                                annotation=" · ".join(x for x in (kind, annotation) if x)))
+        if not _enabled:
+            set_enabled(True)
+
+        def preview(index):
+            if index >= 0:
+                s.set("style", names[index])   # not saved: on_change sends the config to the helper
+
+        def done(index):
+            if index < 0:
+                s.set("style", original)
+            else:
+                s.set("style", names[index])
+                sublime.save_settings(SETTINGS_FILE)
+
+        current = current_style()["name"].lower()
+        selected = next((i for i, n in enumerate(names) if n.lower() == current), 0)
+        self.window.show_quick_panel(items, done, selected_index=selected, on_highlight=preview)
+
+
+class CursorOverlayDebugCommand(sublime_plugin.WindowCommand):
+    """Prints coordinate calibration data to the console (spike A of the plan)."""
+
+    def run(self):
+        view = self.window.active_view()
+        if view is None:
+            return
+        self.window.run_command("show_panel", {"panel": "console"})
+        log("plugin host pid: {}, parent pid (Sublime?): {}".format(os.getpid(), os.getppid()))
+        log("line_height: {}, em_width: {}, ui_scale: {}".format(
+            view.line_height(), view.em_width(), _ui_scale))
+        log("viewport_position: {}, viewport_extent: {}".format(
+            view.viewport_position(), view.viewport_extent()))
+        log("top left corner of the viewport in the window: {}".format(
+            view.layout_to_window(view.viewport_position())))
+        for i, region in enumerate(view.sel()):
+            log("cursor {}: point {}, text_to_window {}".format(
+                i, region.b, view.text_to_window(region.b)))
+        if start_helper():
+            send({"type": "debug"})
+
+
+class CursorOverlayListener(sublime_plugin.EventListener):
+    def on_text_command(self, view, command_name, args):
+        if _enabled and is_scroll_command(command_name) and is_main_view(view):
+            pause_for_scroll(view)
+            return None
+        # A mouse click in the text: the click point in window coordinates. The helper compares it
+        # with the mouse position on screen and works out the title bar height (calibration).
+        if not _enabled or command_name != "drag_select" or not is_main_view(view):
+            return None
+        event = (args or {}).get("event") or {}
+        if "x" in event and "y" in event:
+            x, y = to_points(float(event["x"]), float(event["y"]))
+            send({"type": "click", "x": x, "y": y})
+        return None
+
+    def on_selection_modified(self, view):
+        if _enabled:
+            # give the view a moment to scroll after the cursor before computing the position
+            sublime.set_timeout(lambda: push(view), 16)
+
+    def on_activated_async(self, view):
+        update_status(view)
+        push(view)
+
+
+def plugin_loaded():
+    read_ui_scale()
+    settings().add_on_change(STATUS_KEY, send_config)
+
+
+def plugin_unloaded():
+    global _enabled
+    _enabled = False
+    settings().clear_on_change(STATUS_KEY)
+    stop_helper()
+    update_all_statuses()
