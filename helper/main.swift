@@ -446,8 +446,8 @@ final class Overlay {
         animateTrail(layer)
     }
 
-    /// Mała tęcza: sześć pasm stałej szerokości wychodzi z pikselowej chmurki w starym miejscu
-    /// i biegnie łukiem do nowego. Nie zwija się ani nie cienieje: cała gaśnie naraz.
+    /// Mała tęcza: sześć pasm stałej szerokości biegnie łukiem od starego miejsca do nowego
+    /// i kończy się pikselową chmurką, która „pyka”, gdy tęcza do niej dociera. Nie zwija się ani nie cienieje: cała gaśnie naraz.
     /// Kolor i grubość z ustawień są pomijane (szerokość zależy tylko od wysokości linii).
     func rainbow(from a: CGPoint, to b: CGPoint, thin: Bool) {
         let colors: [(CGFloat, CGFloat, CGFloat)] = [
@@ -476,7 +476,7 @@ final class Overlay {
             layer.add(group, forKey: "rainbow")
             addTemporary(layer, lifetime: draw + fade)
         }
-        cloud(at: a, draw: draw, fade: fade)
+        cloud(at: b, draw: draw, fade: fade)
     }
 
     /// Krycie: pełne (wg ustawień) przez rysowanie i chwilę po nim, potem do zera.
@@ -536,18 +536,24 @@ final class Overlay {
         layer.contents = image
         layer.magnificationFilter = .nearest   // ostre piksele
         layer.opacity = 0
+        // chmurka pojawia się, gdy tęcza dociera do nowego miejsca, i gaśnie razem z nią
+        let start = draw * 0.8, life = draw + fade - start
         let pop = CAKeyframeAnimation(keyPath: "transform.scale")
-        pop.values = [0.5, 1.15, 1]
+        pop.values = [0.4, 1.15, 1]
         pop.keyTimes = [0, 0.6, 1]
-        pop.duration = min(draw, 0.18)
-        let group = CAAnimationGroup()
-        // chmurka gaśnie odrobinę wolniej niż tęcza: na końcu zostaje sama na moment
+        pop.duration = 0.18
+        let alpha = CAKeyframeAnimation(keyPath: "opacity")
         // chmurka prawie nieprzezroczysta, bo półprzezroczysta biel na tekście wygląda brudno
-        group.animations = [pop, holdThenFade(draw: draw, fade: fade, peak: max(config.opacity, 0.9))]
-        group.duration = draw + fade * 1.15
+        let top = max(config.opacity, 0.9)
+        alpha.values = [top, top, 0]
+        alpha.keyTimes = [0, 0.55, 1]
+        let group = CAAnimationGroup()
+        group.animations = [pop, alpha]
+        group.duration = life
+        group.beginTime = CACurrentMediaTime() + start
         group.fillMode = .backwards
         layer.add(group, forKey: "cloud")
-        addTemporary(layer, lifetime: draw + fade * 1.15)
+        addTemporary(layer, lifetime: start + life)
     }
 
     /// Kropki: łuk z okrągłych kropek, jak ślady skoku.
