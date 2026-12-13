@@ -360,11 +360,13 @@ final class Overlay {
     func bulge(from a: CGPoint, to b: CGPoint) -> CGVector {
         let dx = b.x - a.x, dy = b.y - a.y
         let d = max(hypot(dx, dy), 1)
+        // wysokość łuku: 1,2 linii przy krótkich skokach, najwyżej 2,5 linii przy dalekich,
+        // żeby długi łuk nie wychodził daleko poza tekst (np. na pasek zakładek)
         if abs(dx) >= abs(dy) {
-            let h = min(max(lineHeight * 1.2, d * 0.3), 90)
+            let h = min(max(lineHeight * 1.2, d * 0.2), lineHeight * 2.5)
             return CGVector(dx: 0, dy: h)
         }
-        let h = min(max(lineHeight * 1.5, d * 0.25), 80)
+        let h = min(max(lineHeight * 1.5, d * 0.2), lineHeight * 3)
         return CGVector(dx: h, dy: 0)
     }
 
@@ -444,23 +446,108 @@ final class Overlay {
         animateTrail(layer)
     }
 
-    /// Mała tęcza: kilka cienkich, równoległych łuków w kolorach tęczy (kolor z ustawień pomijany).
+    /// Mała tęcza: sześć pasm stałej szerokości wychodzi z pikselowej chmurki w starym miejscu
+    /// i biegnie łukiem do nowego. Nie zwija się ani nie cienieje: cała gaśnie naraz.
+    /// Kolor i grubość z ustawień są pomijane (szerokość zależy tylko od wysokości linii).
     func rainbow(from a: CGPoint, to b: CGPoint, thin: Bool) {
         let colors: [(CGFloat, CGFloat, CGFloat)] = [
             (1.00, 0.23, 0.19), (1.00, 0.58, 0.00), (1.00, 0.84, 0.04),
             (0.20, 0.78, 0.35), (0.04, 0.52, 1.00), (0.69, 0.32, 0.87),
         ]
-        let band = thin ? 1.2 : max(config.width * 0.7, 1.5)
+        let band = max((lineHeight * 0.1).rounded(), 1.5)
         let v = bulge(from: a, to: b)
+        let draw = config.duration * 0.35, fade = config.duration * 0.65
         for (i, c) in colors.enumerated() {
             // czerwony na zewnątrz łuku, fiolet w środku, jak w prawdziwej tęczy
             let shift = CGFloat(colors.count - 1 - i) * band - CGFloat(colors.count - 1) * band / 2
             let layer = strokeLayer(arcPath(from: a, to: b, bulge: v, shift: shift),
                                     color: NSColor(srgbRed: c.0, green: c.1, blue: c.2, alpha: 1).cgColor,
-                                    width: band)
+                                    width: band + 0.5)   // +0,5 pt: pasma bez szczelin
             layer.lineCap = .butt
-            animateTrail(layer)
+            let grow = CABasicAnimation(keyPath: "strokeEnd")
+            grow.fromValue = 0
+            grow.toValue = 1
+            grow.duration = draw
+            grow.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            grow.fillMode = .both
+            let group = CAAnimationGroup()
+            group.animations = [grow, holdThenFade(draw: draw, fade: fade)]
+            group.duration = draw + fade
+            layer.add(group, forKey: "rainbow")
+            addTemporary(layer, lifetime: draw + fade)
         }
+        cloud(at: a, draw: draw, fade: fade)
+    }
+
+    /// Krycie: pełne (wg ustawień) przez rysowanie i chwilę po nim, potem do zera.
+    func holdThenFade(draw: Double, fade: Double, peak: Float? = nil) -> CAKeyframeAnimation {
+        let alpha = CAKeyframeAnimation(keyPath: "opacity")
+        let top = peak ?? config.opacity
+        alpha.values = [top, top, 0]
+        alpha.keyTimes = [0, NSNumber(value: (draw + fade * 0.3) / (draw + fade)), 1]
+        return alpha
+    }
+
+    /// Słodka chmurka w stylu pixel art (14 × 9 pikseli): obrys, biel, cień, oczka i rumieńce.
+    static let cloudPixels = [
+        ".....XXX......",
+        "....XWWWX.XX..",
+        "..XXWWWWWXWWX.",
+        ".XWWWWWWWWWWWX",
+        "XWWWWEWWEWWWWX",
+        "XWWWPWWWWPWWSX",
+        "XSWWWWWWWWWSSX",
+        ".XSSSSSSSSSSX.",
+        "..XXXXXXXXXX..",
+    ]
+
+    static let cloudImage: CGImage? = {
+        let rows = Overlay.cloudPixels
+        let w = rows[0].count, h = rows.count
+        let palette: [Character: (UInt8, UInt8, UInt8)] = [
+            "X": (0x8f, 0xa6, 0xc4),   // obrys
+            "W": (0xff, 0xff, 0xff),   // chmurka
+            "S": (0xd6, 0xe3, 0xf3),   // cień
+            "E": (0x3b, 0x3b, 0x52),   // oczka
+            "P": (0xff, 0x9e, 0xc4),   // rumieńce
+        ]
+        var data = [UInt8](repeating: 0, count: w * h * 4)
+        for (y, row) in rows.enumerated() {
+            for (x, ch) in row.enumerated() {
+                guard let c = palette[ch] else { continue }
+                let i = (y * w + x) * 4
+                data[i] = c.0; data[i + 1] = c.1; data[i + 2] = c.2; data[i + 3] = 255
+            }
+        }
+        guard let provider = CGDataProvider(data: Data(data) as CFData) else { return nil }
+        return CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: w * 4,
+                       space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                       bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                       provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
+    }()
+
+    func cloud(at p: CGPoint, draw: Double, fade: Double) {
+        guard let image = Overlay.cloudImage else { return }
+        let px = max((lineHeight / 8).rounded(), 2)   // jeden piksel chmurki w punktach
+        let size = CGSize(width: CGFloat(image.width) * px, height: CGFloat(image.height) * px)
+        let layer = CALayer()
+        layer.frame = CGRect(x: (p.x - size.width / 2).rounded(), y: (p.y - size.height / 2).rounded(),
+                             width: size.width, height: size.height)
+        layer.contents = image
+        layer.magnificationFilter = .nearest   // ostre piksele
+        layer.opacity = 0
+        let pop = CAKeyframeAnimation(keyPath: "transform.scale")
+        pop.values = [0.5, 1.15, 1]
+        pop.keyTimes = [0, 0.6, 1]
+        pop.duration = min(draw, 0.18)
+        let group = CAAnimationGroup()
+        // chmurka gaśnie odrobinę wolniej niż tęcza: na końcu zostaje sama na moment
+        // chmurka prawie nieprzezroczysta, bo półprzezroczysta biel na tekście wygląda brudno
+        group.animations = [pop, holdThenFade(draw: draw, fade: fade, peak: max(config.opacity, 0.9))]
+        group.duration = draw + fade * 1.15
+        group.fillMode = .backwards
+        layer.add(group, forKey: "cloud")
+        addTemporary(layer, lifetime: draw + fade * 1.15)
     }
 
     /// Kropki: łuk z okrągłych kropek, jak ślady skoku.

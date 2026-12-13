@@ -1,7 +1,7 @@
 {
 	// Styl animacji (paleta komend: "Cursor Overlay: Choose Style", z podglądem):
 	//   "arc"     cienki, półprzezroczysty łuk nad tekstem
-	//   "rainbow" mała tęcza z kilku cienkich łuków (pomija "color")
+	//   "rainbow" mała tęcza stałej szerokości z pikselową chmurką na starcie (pomija "color" i "width")
 	//   "dots"    łuk z kropek
 	//   "rings"   przerywany łuk i kręgi w nowym miejscu
 	//   "brush"   gruba linia, która cienieje

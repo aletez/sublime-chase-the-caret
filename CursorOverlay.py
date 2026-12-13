@@ -262,7 +262,7 @@ class CursorOverlayToggleCommand(sublime_plugin.ApplicationCommand):
 
 STYLES = [
     ("arc", "Łuk", "cienka, półprzezroczysta linia wysoko nad tekstem"),
-    ("rainbow", "Tęcza", "kilka cienkich łuków w kolorach tęczy"),
+    ("rainbow", "Tęcza", "tęcza stałej szerokości wychodząca z pikselowej chmurki"),
     ("dots", "Kropki", "łuk z kropek, jak ślady skoku"),
     ("rings", "Kręgi", "przerywany łuk i rozchodzące się kręgi w nowym miejscu"),
     ("brush", "Pędzel", "gruba linia, która cienieje (pierwotny styl)"),
