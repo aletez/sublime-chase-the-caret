@@ -20,30 +20,19 @@ func log(_ message: String) {
     FileHandle.standardError.write((message + "\n").data(using: .utf8)!)
 }
 
-/// Names kept for older settings ("color": "blue" etc.); usually the color is #rrggbb.
-let lineColors: [String: NSColor] = [
-    "blue": NSColor(srgbRed: 0.35, green: 0.78, blue: 0.98, alpha: 1),
-    "amber": NSColor(srgbRed: 1.00, green: 0.70, blue: 0.20, alpha: 1),
-    "pink": NSColor(srgbRed: 1.00, green: 0.45, blue: 0.70, alpha: 1),
-]
-
 /// Animation parameters come from the selected style (the plugin picks it from "styles"/"user_styles"
 /// by name and sends all its fields); the rest are general settings.
 struct Config {
     var kind = "line"            // animation kind: "line" or "rainbow"
-    var color = lineColors["blue"]!
+    var color = NSColor(srgbRed: 0.35, green: 0.78, blue: 0.98, alpha: 1)
     var width: CGFloat = 3       // line width in screen points (the plugin applies ui_scale)
     var sound = "none"           // "chimes", "saber", "cartoon" or "none"
     var landing = "rings"        // landing effect: "rings", "flash", "cloud" or "none"
     var opacity: Float = 0.4
     var draw: Double = 0.14      // flight from the old position to the new one (rainbow: always rainbowFlight)
     var vanish: Double = 0.13    // vanishing after the flight
-    var thinOut = true           // the line thins to nothing
-    var shrinkFromTail = true    // the line shortens from its tail
-    var fadeOut = false          // the line fades out (opacity to zero)
-    // arc height: a fraction of the distance, bounded below and above in line heights
-    var arcHeight: CGFloat = 0.2, arcMinLines: CGFloat = 1.2, arcMaxLines: CGFloat = 2.5
-    var sideHeight: CGFloat = 0.2, sideMinLines: CGFloat = 1.5, sideMaxLines: CGFloat = 3
+    var fadeOut = false          // the line fades out; otherwise it thins to nothing ("ending")
+    var highArc = false          // "arc": "high" or "low"
     var minDistanceEm: CGFloat = 2.5
     var titleOffset: CGFloat? = nil   // nil: automatic (title bar height, or 0 in full screen)
     var crosshair = false
@@ -134,7 +123,7 @@ final class StyleSound {
     private let player = AVAudioPlayerNode()
     private let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1)!
     private var ready = false
-    private var cache: [String: AVAudioPCMBuffer] = [:]   // key: kind and times in ms
+    private var cache: [String: AVAudioPCMBuffer] = [:]   // key: kind, flight in ms, voices
 
     func prepare() {
         guard !ready else { return }
@@ -149,33 +138,29 @@ final class StyleSound {
         }
     }
 
-    /// kind: "chimes", "saber" or "cartoon"; flight: time of the flight to the new position,
-    /// vanish: time of vanishing after the flight.
+    /// kind: "chimes", "saber" or "cartoon"; flight: time of the flight to the new position.
     /// voices > 1 (several cursors at once): the sound repeats up to 4 times, every 45 ms and
     /// a major third higher each time, more quietly, so that it does not add up to noise.
-    func play(_ kind: String, flight: Double, vanish: Double, voices: Int = 1) {
+    func play(_ kind: String, flight: Double, voices: Int = 1) {
         prepare()
         guard ready else { return }
         let n = min(max(voices, 1), 4)
-        let key = "\(kind)-\(Int(flight * 1000))-\(Int(vanish * 1000))-\(n)"
-        let result: AVAudioPCMBuffer
-        if let cached = cache[key] {
-            result = cached
-        } else {
-            var buffer: AVAudioPCMBuffer
-            switch kind {
-            case "saber": buffer = renderSaber(flight: flight, vanish: vanish)
-            case "cartoon": buffer = renderCartoon(flight: flight)
-            default: buffer = render(flight: flight)
-            }
-            if n > 1 { buffer = chorus(buffer, voices: n) }
-            cache[key] = buffer
-            result = buffer
-        }
-        let buffer = result
+        let key = "\(kind)-\(Int(flight * 1000))-\(n)"
+        let buffer = cache[key] ?? render(kind, flight: flight, voices: n)
+        cache[key] = buffer
         // .interrupts: a new jump cuts off the previous sound instead of queueing after it
         player.scheduleBuffer(buffer, at: nil, options: [.interrupts], completionHandler: nil)
         if !player.isPlaying { player.play() }
+    }
+
+    private func render(_ kind: String, flight: Double, voices: Int) -> AVAudioPCMBuffer {
+        let buffer: AVAudioPCMBuffer
+        switch kind {
+        case "saber": buffer = renderSaber(flight: flight)
+        case "cartoon": buffer = renderCartoon(flight: flight)
+        default: buffer = renderChimes(flight: flight)
+        }
+        return voices > 1 ? chorus(buffer, voices: voices) : buffer
     }
 
     /// Copies of the sound: each one 45 ms later and a major third (×1.26) higher.
@@ -213,7 +198,7 @@ final class StyleSound {
     /// Energy sword swing: a short, deep "vwoom". A low, detuned tone around 65 Hz with a buzz
     /// that swells and falls around the landing (only a slight Doppler shift, so it does not
     /// sound like an engine), plus a dark whoosh of air. About 0.35 s long.
-    private func renderSaber(flight: Double, vanish: Double) -> AVAudioPCMBuffer {
+    private func renderSaber(flight: Double) -> AVAudioPCMBuffer {
         let rate = format.sampleRate
         let peak = min(flight, 0.2)                 // peak at landing, at most 0.2 s in
         let total = peak + 0.15
@@ -277,21 +262,16 @@ final class StyleSound {
     /// Four bells (E6, G#6, B6, E7) spread over the flight and a "pop" when the cloud appears.
     /// A bell: the fundamental and an inharmonic partial (×2.76) with exponential decay;
     /// the pop: a short tone falling from about 900 to 250 Hz.
-    private func render(flight: Double) -> AVAudioPCMBuffer {
+    private func renderChimes(flight: Double) -> AVAudioPCMBuffer {
         let rate = format.sampleRate
         let popTime = flight * Overlay.popAt
-        let total = popTime + 0.45
-        let frames = AVAudioFrameCount(total * rate)
-        let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames)!
-        buffer.frameLength = frames
-        let out = buffer.floatChannelData![0]
-        for i in 0..<Int(frames) { out[i] = 0 }
+        let (buffer, out, frames) = makeBuffer(seconds: popTime + 0.45)
 
         let notes: [Double] = [1318.5, 1661.2, 1975.5, 2637.0]
         for (n, f) in notes.enumerated() {
             let start = Int(popTime * Double(n) / Double(notes.count) * rate)
             let length = Int(0.35 * rate)
-            for i in 0..<length where start + i < Int(frames) {
+            for i in 0..<length where start + i < frames {
                 let t = Double(i) / rate
                 let env = exp(-t * 11) * min(t / 0.002, 1)   // 2 ms attack, no click
                 let v = 0.6 * sin(2 * .pi * f * t) + 0.25 * sin(2 * .pi * f * 2.76 * t) * exp(-t * 20)
@@ -302,7 +282,7 @@ final class StyleSound {
         let popStart = Int(popTime * rate)
         let popLength = Int(0.07 * rate)
         var phase = 0.0
-        for i in 0..<popLength where popStart + i < Int(frames) {
+        for i in 0..<popLength where popStart + i < frames {
             let t = Double(i) / rate
             let f = 250 + 650 * exp(-t * 60)
             phase += 2 * .pi * f / rate
@@ -382,7 +362,9 @@ final class Overlay {
             if panel.isVisible { panel.orderOut(nil) }
             return
         }
-        if w.bounds != window?.bounds || w.fullScreen != window?.fullScreen {
+        let changed = w.bounds != window?.bounds || w.fullScreen != window?.fullScreen
+        window = w
+        if changed {
             let mainHeight = NSScreen.screens.first?.frame.height ?? 0
             let frame = NSRect(x: w.bounds.minX, y: mainHeight - w.bounds.maxY,
                                width: w.bounds.width, height: w.bounds.height)
@@ -392,10 +374,8 @@ final class Overlay {
             root.frame = CGRect(origin: .zero, size: frame.size)
             crossLayer.frame = root.bounds
             CATransaction.commit()
-            window = w
             drawCrosshair(last.first)
         }
-        window = w
         if !panel.isVisible { panel.orderFrontRegardless() }
     }
 
@@ -492,23 +472,15 @@ final class Overlay {
 
     func applyConfig(_ o: [String: Any]) {
         if let v = o["kind"] as? String { config.kind = v }
-        if let v = o["color"] as? String, let c = parseColor(v) ?? lineColors[v] { config.color = c }
+        if let v = o["color"] as? String, let c = parseColor(v) { config.color = c }
         if let v = o["width"] as? Double { config.width = CGFloat(min(max(v, 0.5), 40)) }
         if let v = o["landing"] as? String { config.landing = v }
         if let v = o["sound"] as? String { config.sound = v; if v != "none" { sound.prepare() } }
         if let v = o["opacity"] as? Double { config.opacity = Float(min(max(v, 0.05), 1)) }
         if let v = o["draw_ms"] as? Double { config.draw = max(v, 20) / 1000 }
         if let v = o["vanish_ms"] as? Double { config.vanish = max(v, 20) / 1000 }
-        if let v = o["thin_out"] as? Bool { config.thinOut = v }
-        if let v = o["shrink_from_tail"] as? Bool { config.shrinkFromTail = v }
-        if let v = o["fade_out"] as? Bool { config.fadeOut = v }
-        func num(_ key: String) -> CGFloat? { (o[key] as? Double).map { CGFloat(max($0, 0)) } }
-        if let v = num("arc_height") { config.arcHeight = v }
-        if let v = num("arc_min_lines") { config.arcMinLines = v }
-        if let v = num("arc_max_lines") { config.arcMaxLines = v }
-        if let v = num("side_height") { config.sideHeight = v }
-        if let v = num("side_min_lines") { config.sideMinLines = v }
-        if let v = num("side_max_lines") { config.sideMaxLines = v }
+        if let v = o["ending"] as? String { config.fadeOut = (v == "fade") }
+        if let v = o["arc"] as? String { config.highArc = (v == "high") }
         if let v = o["min_distance_em"] as? Double { config.minDistanceEm = CGFloat(v) }
         if o.keys.contains("title_offset") { config.titleOffset = (o["title_offset"] as? Double).map { CGFloat($0) } }
         if let v = o["crosshair"] as? Bool { config.crosshair = v }
@@ -563,7 +535,7 @@ final class Overlay {
         // one sound per jump; with several cursors it repeats going up (up to 4 voices)
         if config.sound != "none" && moved > 0 {
             let flight = config.kind == "rainbow" ? Overlay.rainbowFlight : config.draw
-            sound.play(config.sound, flight: flight, vanish: config.vanish, voices: moved)
+            sound.play(config.sound, flight: flight, voices: moved)
         }
     }
 
@@ -574,18 +546,21 @@ final class Overlay {
         return next.map { p in (previous.min { distance($0, p) < distance($1, p) }, p) }
     }
 
-    /// Direction and height of the arc (layer coordinates, y up).
-    /// A mostly horizontal jump: the arc goes up, above the line, at least 1.2 lines high even for
-    /// a short jump (so it does not look like a strike-through), at most 2.5 lines for a long one.
-    /// A mostly vertical jump: the arc bends to the right, so that it is visible.
+    /// Direction and height of the arc (layer coordinates, y up): a fraction of the jump
+    /// distance, bounded in line heights. A mostly horizontal jump: the arc goes up, above the
+    /// line, high enough even for a short jump not to look like a strike-through. A mostly
+    /// vertical jump: the arc bends to the right, so that it is visible.
     func bulge(from a: CGPoint, to b: CGPoint) -> CGVector {
         let dx = b.x - a.x, dy = b.y - a.y
         let d = max(hypot(dx, dy), 1)
+        func height(_ fraction: CGFloat, min lo: CGFloat, max hi: CGFloat) -> CGFloat {
+            min(max(lineHeight * lo, d * fraction), lineHeight * hi)
+        }
         if abs(dx) >= abs(dy) {
-            let h = min(max(lineHeight * config.arcMinLines, d * config.arcHeight), lineHeight * config.arcMaxLines)
+            let h = config.highArc ? height(0.3, min: 1.2, max: 4.3) : height(0.2, min: 1.2, max: 2.5)
             return CGVector(dx: 0, dy: h)
         }
-        let h = min(max(lineHeight * config.sideMinLines, d * config.sideHeight), lineHeight * config.sideMaxLines)
+        let h = config.highArc ? height(0.25, min: 1.5, max: 3.8) : height(0.2, min: 1.5, max: 3)
         return CGVector(dx: h, dy: 0)
     }
 
@@ -639,8 +614,8 @@ final class Overlay {
         return layer
     }
 
-    /// Line: quickly flies along an arc from the old position to the new one, then at the same
-    /// time thins and/or fades while shortening from its tail, until it disappears at the cursor.
+    /// Line: quickly flies along an arc from the old position to the new one, then thins or
+    /// fades while shortening from its tail, until it disappears at the cursor.
     /// Width and color come from the style ("width", "color").
     func line(from a: CGPoint, to b: CGPoint, many: Bool) {
         var width = config.width
@@ -657,17 +632,15 @@ final class Overlay {
         grow.fillMode = .both
         var animations: [CAAnimation] = [grow]
 
-        if config.shrinkFromTail {   // shortening from the tail
-            let tail = CABasicAnimation(keyPath: "strokeStart")
-            tail.fromValue = 0
-            tail.toValue = 1
-            tail.beginTime = draw
-            tail.duration = vanish
-            tail.fillMode = .backwards
-            tail.timingFunction = CAMediaTimingFunction(name: .easeIn)
-            animations.append(tail)
-        }
-        if config.thinOut {          // thinning to nothing
+        let tail = CABasicAnimation(keyPath: "strokeStart")   // shortening from the tail
+        tail.fromValue = 0
+        tail.toValue = 1
+        tail.beginTime = draw
+        tail.duration = vanish
+        tail.fillMode = .backwards
+        tail.timingFunction = CAMediaTimingFunction(name: .easeIn)
+        animations.append(tail)
+        if !config.fadeOut {         // thinning to nothing
             let thin = CABasicAnimation(keyPath: "lineWidth")
             thin.fromValue = width
             thin.toValue = 0

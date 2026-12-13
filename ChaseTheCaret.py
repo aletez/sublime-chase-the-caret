@@ -73,7 +73,7 @@ def start_helper():
 
 
 def send(message):
-    global _proc, _restarts
+    global _restarts
     if not helper_running():
         if not _enabled or _restarts >= MAX_RESTARTS:
             return
@@ -112,28 +112,12 @@ def stop_helper():
 # Values for keys missing from a style entry (e.g. a user style), by kind.
 STYLE_DEFAULTS = {
     "line": {
-        "color": "#5ac8fa", "width": 3, "opacity": 0.4,
-        "draw_ms": 140, "vanish_ms": 130,
-        "ending": "thin", "arc": "low",
-        "landing": "rings", "sound": "none",
+        "color": "#5ac8fa", "width": 3, "opacity": 0.4, "draw_ms": 140, "vanish_ms": 130,
+        "ending": "thin", "arc": "low", "landing": "rings", "sound": "none",
     },
     "rainbow": {
         "opacity": 0.4, "vanish_ms": 260, "arc": "low", "landing": "cloud", "sound": "none",
     },
-}
-
-# "ending": how the line vanishes after its flight (it always shortens from its tail)
-ENDINGS = {
-    "thin": {"thin_out": True, "shrink_from_tail": True, "fade_out": False},
-    "fade": {"thin_out": False, "shrink_from_tail": True, "fade_out": True},
-}
-
-# "arc": arc height as a fraction of the jump distance, bounded in line heights
-ARCS = {
-    "low": {"arc_height": 0.2, "arc_min_lines": 1.2, "arc_max_lines": 2.5,
-            "side_height": 0.2, "side_min_lines": 1.5, "side_max_lines": 3},
-    "high": {"arc_height": 0.3, "arc_min_lines": 1.2, "arc_max_lines": 4.3,
-             "side_height": 0.25, "side_min_lines": 1.5, "side_max_lines": 3.8},
 }
 
 
@@ -161,36 +145,20 @@ def current_style():
     wanted = str(settings().get("style", "")).lower()
     entry = next((e for e in styles if e["name"].lower() == wanted), None)
     if entry is None:
-        # older settings: "style": "line" / "rainbow" meant the kind
-        entry = next((e for e in styles if e.get("kind") == wanted), None)
-    if entry is None:
-        if wanted:
-            log("no style named {!r}, using the first one".format(settings().get("style")))
+        log("no style named {!r}, using the first one".format(settings().get("style")))
         entry = styles[0] if styles else {"name": "Line", "kind": "line"}
     kind = entry.get("kind", "line")
     if kind not in STYLE_DEFAULTS:
         log("unknown kind {!r} in style {!r}, using \"line\"".format(kind, entry["name"]))
         kind = "line"
-    style = dict(STYLE_DEFAULTS[kind])
-    style.update(entry)
+    style = dict(STYLE_DEFAULTS[kind], **entry)
     style["kind"] = kind
-    # older keys: "landing_rings": true/false, "sound": true/false
-    if "landing" not in entry and "landing_rings" in entry:
-        style["landing"] = "rings" if entry["landing_rings"] else "none"
-    if style.get("landing") in (False, None):
-        style["landing"] = "none"
-    if style.get("sound") is True:
-        style["sound"] = "chimes" if kind == "rainbow" else "cartoon"
-    if style.get("sound") in (False, None):
-        style["sound"] = "none"
     return style
 
 
 def send_config():
     s = settings()
     st = current_style()
-    ending = ENDINGS.get(st.get("ending"), ENDINGS["thin"])
-    arc = ARCS.get(st.get("arc"), ARCS["low"])
     send({
         "type": "config",
         "kind": st["kind"],
@@ -201,8 +169,8 @@ def send_config():
         "opacity": float(st["opacity"]),
         "draw_ms": float(st.get("draw_ms", 140)),
         "vanish_ms": float(st["vanish_ms"]),
-        **ending,
-        **arc,
+        "ending": str(st.get("ending", "thin")),
+        "arc": str(st["arc"]),
         "min_distance_em": float(s.get("min_distance_em", 2.5)),
         "title_offset": _optional_float(s.get("title_offset")),
         "crosshair": bool(s.get("crosshair", False)),
@@ -391,9 +359,6 @@ class ChaseTheCaretToggleCommand(sublime_plugin.ApplicationCommand):
         return _enabled
 
 
-KIND_NAMES = {"line": "line", "rainbow": "rainbow"}
-
-
 class ChaseTheCaretChooseStyleCommand(sublime_plugin.WindowCommand):
     """Choose a style by name (built-in and user styles) with live preview: moving through
     the list changes the style at once, Enter saves it, Esc restores the previous one.
@@ -410,7 +375,7 @@ class ChaseTheCaretChooseStyleCommand(sublime_plugin.WindowCommand):
         user = {str(e.get("name", "")).lower() for e in s.get("user_styles", []) if isinstance(e, dict)}
         items = []
         for e in styles:
-            kind = KIND_NAMES.get(e.get("kind", "line"), e.get("kind", ""))
+            kind = e.get("kind", "line")
             annotation = "user" if e["name"].lower() in user else ""
             items.append(sublime.QuickPanelItem(e["name"], details=e.get("description", ""),
                                                 annotation=" · ".join(x for x in (kind, annotation) if x)))
@@ -434,7 +399,7 @@ class ChaseTheCaretChooseStyleCommand(sublime_plugin.WindowCommand):
 
 
 class ChaseTheCaretDebugCommand(sublime_plugin.WindowCommand):
-    """Prints coordinate calibration data to the console (spike A of the plan)."""
+    """Prints coordinate data to the console, for troubleshooting the overlay position."""
 
     def run(self):
         view = self.window.active_view()
