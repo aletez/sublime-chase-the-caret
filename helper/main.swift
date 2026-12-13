@@ -119,7 +119,7 @@ struct Calibration {
     }
 
     func offset(fullScreen: Bool) -> CGFloat? {
-        guard let list = samples[fullScreen], !list.isEmpty else { return nil }
+        guard let list = samples[fullScreen], list.count >= 2 else { return nil }
         let sorted = list.sorted()
         return (sorted[sorted.count / 2] * 2).rounded() / 2   // mediana, do 0,5 pt
     }
@@ -196,18 +196,26 @@ final class Overlay {
         CGPoint(x: p.x, y: root.bounds.height - (p.y + titleOffset))
     }
 
-    /// Przesunięcie między układem okna Sublime a górną krawędzią okna z Quartz (pasek tytułu).
-    /// Kolejność: ręczne title_offset z ustawień,
-    /// a bez niego wartość zmierzona na macOS 26 / Sublime 4215: 28 pt w oknie, 0 na pełnym ekranie.
-    /// Nie zależy od motywu, themed_title_bar ani paska zakładek (sprawdzone pikselowo).
-    /// (AppKit podaje dla zwykłego okna 32 pt, ale Sublime ma pasek 28 pt, więc tego nie używamy.)
+    /// Przesunięcie między układem okna Sublime (text_to_window) a górną krawędzią okna z Quartz,
+    /// czyli wysokość paska tytułu. Kolejność:
+    /// 1. ręczne title_offset z ustawień,
+    /// 2. kalibracja z kliknięć myszą (mediana ostatnich próbek),
+    /// 3. wysokość paska tytułu z AppKit (macOS 26: 32 pt), a 0 na pełnym ekranie.
+    /// Zmierzone pikselowo (pasek zaznaczenia) na macOS 26 / Sublime 4215: 32 pt w oknie,
+    /// 0 na pełnym ekranie; kliknięcia Kuby dały 31,5 pt. Motyw, themed_title_bar i pasek
+    /// zakładek tego nie zmieniają (są już wliczone w text_to_window).
     var titleOffset: CGFloat {
         if let manual = config.titleOffset { return manual }
         let full = window?.fullScreen ?? false
-        // Kalibracja z kliknięć jest na razie tylko diagnostyczna (log), bo nie została
-        // jeszcze potwierdzona prawdziwymi kliknięciami; patrz calibrate(windowPoint:).
-        return full ? 0 : 28
+        if let measured = calibration.offset(fullScreen: full) { return measured }
+        return full ? 0 : Overlay.systemTitleBarHeight
     }
+
+    static let systemTitleBarHeight: CGFloat = {
+        let style: NSWindow.StyleMask = [.titled, .closable, .miniaturizable, .resizable]
+        let content = NSRect(x: 0, y: 0, width: 400, height: 400)
+        return NSWindow.frameRect(forContentRect: content, styleMask: style).height - content.height
+    }()
 
     /// Kalibracja z kliknięć: wtyczka podaje punkt kliknięcia we współrzędnych okna Sublime
     /// (args["event"] komendy drag_select), helper zna położenie myszy na ekranie.
@@ -223,9 +231,12 @@ final class Overlay {
             log("kalibracja: odrzucona próbka dx=\(dx) dy=\(dy)")
             return
         }
+        let before = titleOffset
         calibration.add(dy, fullScreen: w.fullScreen)
-        let median = calibration.offset(fullScreen: w.fullScreen) ?? dy
-        log("kalibracja: próbka \(dy) pt, mediana \(median) pt, używane \(titleOffset) pt (pełny ekran: \(w.fullScreen))")
+        if titleOffset != before {
+            log("kalibracja: przesunięcie \(titleOffset) pt (próbka \(dy) pt, pełny ekran: \(w.fullScreen))")
+            drawCrosshair(last.first)
+        }
     }
 
     // MARK: wiadomości

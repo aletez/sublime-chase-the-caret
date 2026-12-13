@@ -19,7 +19,8 @@
 	"max_cursors": 10,
 
 	// Przesunięcie w pionie między układem okna Sublime a prostokątem okna z Quartz.
-	// "auto": 28 pt (pasek tytułu Sublime na macOS 26), 0 na pełnym ekranie.
+	// "auto": mierzone z kliknięć myszą w tekst; zanim padną dwa kliknięcia, wysokość
+	// paska tytułu z AppKit (32 pt na macOS 26), a 0 na pełnym ekranie.
 	// Ustaw liczbę, jeśli krzyżyk kalibracyjny jest za wysoko lub za nisko.
 	"title_offset": "auto",
 
