@@ -15,8 +15,8 @@
 
 	// Nakładka chowa się na czas przewijania przy tych komendach (dokładne nazwy) i wraca
 	// 0,4 s po ostatnim przewinięciu, bez ogona. Dopisz tu własne komendy, które same
-	// wywołują scroll_lines (jak scroll_both).
-	"pause_on_commands": ["scroll_lines", "scroll_both"],
+	// wywołują scroll_lines.
+	"pause_on_commands": ["scroll_lines"],
 
 	// Linia: kręgi w miejscu lądowania
 	// (paleta komend: "Cursor Overlay: Toggle Landing Rings").

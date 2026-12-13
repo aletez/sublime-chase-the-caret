@@ -216,10 +216,10 @@ def push(view):
 
 def is_scroll_command(name):
     """Komenda przewijania, przy której nakładka się chowa. Sprawdzamy nazwę komendy z
-    klawisza, bo scroll_lines wywołane z innej komendy (np. własnej scroll_both) nie
+    klawisza, bo scroll_lines wywołane z innej komendy (np. z własnej komendy użytkownika) nie
     przechodzi przez on_text_command. Dokładne nazwy, nie fragmenty: scroll_extend
     przesuwa kursor i ma rysować ogon."""
-    return name in settings().get("pause_on_commands", ["scroll_lines", "scroll_both"])
+    return name in settings().get("pause_on_commands", ["scroll_lines"])
 
 
 def pause_for_scroll(view):
