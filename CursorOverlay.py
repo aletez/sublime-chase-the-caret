@@ -1,0 +1,260 @@
+"""Cursor Overlay: nakładka przyciągająca wzrok do kursora podczas udostępniania ekranu (macOS).
+
+Wtyczka liczy pozycje kursorów we współrzędnych okna (View.text_to_window) i wysyła je
+do helpera (helper/main.swift), który dodaje położenie okna na ekranie i rysuje animację.
+"""
+import json
+import os
+import subprocess
+import threading
+
+import sublime
+import sublime_plugin
+
+PKG_DIR = os.path.dirname(os.path.abspath(__file__))
+HELPER_PATH = os.path.join(PKG_DIR, "helper", "bin", "cursor-overlay-helper")
+SETTINGS_FILE = "CursorOverlay.sublime-settings"
+STATUS_KEY = "cursor_overlay"
+POLL_MS = 50
+MAX_RESTARTS = 3
+
+_enabled = False
+_proc = None
+_restarts = 0
+_generation = 0
+_last_sent = None
+
+
+def settings():
+    return sublime.load_settings(SETTINGS_FILE)
+
+
+def log(message):
+    print("[CursorOverlay] " + message)
+
+
+# --- helper ---------------------------------------------------------------
+
+def _pump_stderr(proc):
+    for raw in iter(proc.stderr.readline, b""):
+        log("helper: " + raw.decode("utf-8", "replace").rstrip())
+
+
+def helper_running():
+    return _proc is not None and _proc.poll() is None
+
+
+def start_helper():
+    global _proc
+    if helper_running():
+        return True
+    if sublime.platform() != "osx":
+        sublime.error_message("Cursor Overlay działa tylko na macOS.")
+        return False
+    if not os.path.exists(HELPER_PATH):
+        sublime.error_message(
+            "Brak helpera:\n{}\n\nZbuduj go poleceniem helper/build.sh.".format(HELPER_PATH))
+        return False
+    _proc = subprocess.Popen(
+        [HELPER_PATH],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+    )
+    threading.Thread(target=_pump_stderr, args=(_proc,), daemon=True).start()
+    send_config()
+    return True
+
+
+def send(message):
+    global _proc, _restarts
+    if not helper_running():
+        if not _enabled or _restarts >= MAX_RESTARTS:
+            return
+        _restarts += 1
+        log("helper nie działa, uruchamiam ponownie ({}/{})".format(_restarts, MAX_RESTARTS))
+        if not start_helper():
+            return
+        _write({"type": "show"})
+    _write(message)
+
+
+def _write(message):
+    global _proc
+    try:
+        _proc.stdin.write((json.dumps(message) + "\n").encode("utf-8"))
+        _proc.stdin.flush()
+    except (OSError, AttributeError) as e:
+        log("zapis do helpera nieudany: {}".format(e))
+        _proc = None
+
+
+def stop_helper():
+    global _proc
+    proc, _proc = _proc, None
+    if proc is None:
+        return
+    try:
+        proc.stdin.write(b'{"type": "quit"}\n')
+        proc.stdin.flush()
+        proc.stdin.close()
+        proc.wait(timeout=1)
+    except Exception:
+        proc.kill()
+
+
+def send_config():
+    s = settings()
+    send({
+        "type": "config",
+        "style": s.get("style", "brush"),
+        "color": s.get("color", "#ff3b30"),
+        "width": float(s.get("width", 10)),
+        "duration_ms": float(s.get("duration_ms", 500)),
+        "min_distance_em": float(s.get("min_distance_em", 1.0)),
+        "title_offset": float(s.get("title_offset", 0)),
+        "crosshair": bool(s.get("crosshair", False)),
+        "only_when_frontmost": bool(s.get("only_when_frontmost", True)),
+    })
+
+
+# --- kursory --------------------------------------------------------------
+
+def is_main_view(view):
+    if view is None or view.settings().get("is_widget"):
+        return False
+    window = view.window()
+    return window is not None and window.active_view() == view
+
+
+def cursor_points(view):
+    """Środki kursorów w układzie okna (y w dół). Powyżej limitu tylko kursor główny."""
+    sel = list(view.sel())
+    if len(sel) > settings().get("max_cursors", 10):
+        sel = sel[:1]
+    visible = view.visible_region()
+    half_line = view.line_height() / 2
+    points = []
+    for region in sel:
+        if not visible.contains(region.b):
+            continue
+        x, y = view.text_to_window(region.b)
+        points.append([round(x, 1), round(y + half_line, 1)])
+    return points
+
+
+def push(view, scroll=False):
+    """Wysyła pozycje kursorów. scroll=True: tylko aktualizacja po przewinięciu, bez animacji."""
+    global _last_sent
+    if not _enabled or not is_main_view(view):
+        return
+    points = cursor_points(view)
+    key = (view.id(), view.viewport_position(), tuple(tuple(p) for p in points))
+    if key == _last_sent:
+        return
+    _last_sent = key
+    send({
+        "type": "cursors",
+        "pid": os.getppid(),   # host wtyczek jest procesem potomnym Sublime Text
+        "view": view.id(),
+        "em": view.em_width(),
+        "cursors": points,
+        "scroll": scroll,
+    })
+
+
+def _tick(generation):
+    if not _enabled or generation != _generation:
+        return
+    window = sublime.active_window()
+    if window is not None:
+        push(window.active_view(), scroll=True)
+    sublime.set_timeout(lambda: _tick(generation), POLL_MS)
+
+
+def update_status(view):
+    if view is None:
+        return
+    if _enabled:
+        view.set_status(STATUS_KEY, "● Nakładka")
+    else:
+        view.erase_status(STATUS_KEY)
+
+
+def update_all_statuses():
+    for window in sublime.windows():
+        for view in window.views():
+            update_status(view)
+
+
+def set_enabled(on):
+    global _enabled, _generation, _restarts, _last_sent
+    if on == _enabled:
+        return
+    if on:
+        _restarts = 0
+        if not start_helper():
+            return
+        _enabled = True
+        _last_sent = None
+        send({"type": "show"})
+        _generation += 1
+        _tick(_generation)
+    else:
+        _enabled = False
+        send({"type": "hide"})
+    update_all_statuses()
+
+
+# --- komendy i zdarzenia -------------------------------------------------
+
+class CursorOverlayToggleCommand(sublime_plugin.ApplicationCommand):
+    def run(self, enable=None):
+        set_enabled(not _enabled if enable is None else bool(enable))
+
+    def is_checked(self, enable=None):
+        return _enabled
+
+
+class CursorOverlayDebugCommand(sublime_plugin.WindowCommand):
+    """Wypisuje do konsoli dane do kalibracji współrzędnych (spike A z planu)."""
+
+    def run(self):
+        view = self.window.active_view()
+        if view is None:
+            return
+        self.window.run_command("show_panel", {"panel": "console"})
+        log("pid hosta wtyczek: {}, pid rodzica (Sublime?): {}".format(os.getpid(), os.getppid()))
+        log("line_height: {}, em_width: {}".format(view.line_height(), view.em_width()))
+        log("viewport_position: {}, viewport_extent: {}".format(
+            view.viewport_position(), view.viewport_extent()))
+        log("lewy górny róg viewportu w oknie: {}".format(
+            view.layout_to_window(view.viewport_position())))
+        for i, region in enumerate(view.sel()):
+            log("kursor {}: punkt {}, text_to_window {}".format(
+                i, region.b, view.text_to_window(region.b)))
+        if start_helper():
+            send({"type": "debug"})
+
+
+class CursorOverlayListener(sublime_plugin.EventListener):
+    def on_selection_modified(self, view):
+        if _enabled:
+            # chwila na przewinięcie widoku za kursorem, zanim policzymy pozycję
+            sublime.set_timeout(lambda: push(view), 16)
+
+    def on_activated_async(self, view):
+        update_status(view)
+        push(view)
+
+
+def plugin_loaded():
+    settings().add_on_change(STATUS_KEY, send_config)
+
+
+def plugin_unloaded():
+    global _enabled
+    _enabled = False
+    settings().clear_on_change(STATUS_KEY)
+    stop_helper()
+    update_all_statuses()

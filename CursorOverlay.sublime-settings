@@ -1,0 +1,29 @@
+{
+	// Styl animacji: "brush" (pociągnięcie pędzlem) albo "rings" (kręgi).
+	"style": "brush",
+
+	// Kolor linii, #rrggbb albo #rrggbbaa.
+	"color": "#ff3b30",
+
+	// Grubość linii pędzla w punktach.
+	"width": 10,
+
+	// Czas całej animacji w milisekundach.
+	"duration_ms": 500,
+
+	// Skoki krótsze niż tyle szerokości litery (zwykłe pisanie) nie są animowane.
+	"min_distance_em": 1.0,
+
+	// Powyżej tylu kursorów animowany jest tylko kursor główny.
+	"max_cursors": 10,
+
+	// Przesunięcie w pionie między układem okna Sublime a prostokątem okna z Quartz.
+	// Ustaw, jeśli krzyżyk kalibracyjny jest za wysoko lub za nisko.
+	"title_offset": 0,
+
+	// Krzyżyk kalibracyjny w miejscu, gdzie nakładka widzi kursor.
+	"crosshair": false,
+
+	// Chowaj nakładkę, gdy Sublime nie jest aplikacją na pierwszym planie.
+	"only_when_frontmost": true,
+}
