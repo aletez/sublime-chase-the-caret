@@ -1,62 +1,129 @@
-# Cursor Overlay dla Sublime Text (macOS)
+# Cursor Overlay for Sublime Text (macOS)
 
-Nakładka, która przyciąga wzrok do kursora tekstowego podczas udostępniania ekranu.
-Każdy skok kursora rysuje łuk od poprzedniego miejsca do nowego, ponad wierszem przy skokach
-w poziomie i z boku przy skokach w pionie.
+[Wersja polska](README.pl.md)
 
-Style mają nazwy. Wbudowane są w kluczu `styles`, własne dopisujesz w `user_styles`
-w ustawieniach użytkownika, a klucz `style` wybiera styl po nazwie. Każdy wpis ma wszystkie
-parametry: rodzaj (`line` albo `rainbow`), kolor, grubość, krycie, czasy lotu i znikania,
-sposób znikania, kształt łuku, efekt lądowania (`landing`) i dźwięk (`sound`).
-Wbudowane:
+When you share your screen, viewers easily lose track of the text cursor. Cursor Overlay
+animates every cursor jump in Sublime Text: a short arc flies from the old position to the
+new one, lands with a small effect and, optionally, a sound. Typing and moving one line with
+the arrow keys are not animated.
 
-- **Line**: biegnie łukiem, potem cienieje i skraca się od tyłu; lądowanie: kręgi;
-  dźwięk: kreskówkowy gwizdek i „boing”.
-- **Arc**: cienki, wyższy łuk, który skraca się od tyłu i gaśnie; lądowanie: błysk;
-  dźwięk: brzęczące machnięcie energetycznym mieczem.
-- **Rainbow**: sześć pasm stałej szerokości; lądowanie: pikselowa chmurka;
-  dźwięk: dzwoneczki w locie i pyknięcie.
+## Requirements
 
-Dźwięki są syntetyzowane w helperze. Efekt lądowania i dźwięk wyłączasz wartością `"none"`.
-Styl wybierasz z palety komend: **Cursor Overlay: Choose Style** (wszystkie style,
-wbudowane i własne, z podglądem na żywo).
+- macOS (tested on macOS 26 with Sublime Text build 4215).
+- Sublime Text 4 with the Python 3.14 plugin host.
+- Xcode Command Line Tools, to build the helper (`xcode-select --install`).
 
-## Jak to działa
+## Installation
 
-- `CursorOverlay.py` (wtyczka, Python 3.14) liczy środki kursorów we współrzędnych okna
-  przez `View.text_to_window` i wysyła je jako JSON, jedna wiadomość na linię, na stdin helpera.
-- `helper/main.swift` znajduje okno Sublime przez `CGWindowListCopyWindowInfo`, ustawia nad nim
-  przezroczyste okno (`NSPanel`, `ignoresMouseEvents`) i rysuje animację przez Core Animation.
-  Gdy Sublime się zamknie, stdin helpera dostaje EOF i helper kończy pracę.
-
-## Instalacja
-
-1. Zbuduj helper (wymaga Xcode Command Line Tools):
+1. Clone the repository and build the helper:
 
    ```sh
    ./helper/build.sh
    ```
 
-2. Podlinkuj repozytorium jako pakiet o nazwie `CursorOverlay`:
+2. Link the repository into Sublime's `Packages` folder as a package named `CursorOverlay`:
 
    ```sh
    ln -s "$(pwd)" ~/Library/Application\ Support/Sublime\ Text/Packages/CursorOverlay
    ```
 
-3. W Sublime: paleta komend, **Cursor Overlay: Toggle**. W pasku statusu pojawi się „● Nakładka”.
+3. In Sublime, run **Cursor Overlay: Toggle** from the Command Palette. The status bar shows
+   "● Overlay" while the overlay is on.
 
-Udostępniaj **cały ekran**, nie samo okno Sublime: nakładka jest osobnym oknem.
+Share the **whole screen**, not just the Sublime window: the overlay is a separate window.
 
-## Kalibracja (spike A)
+## Commands
 
-1. Włącz `"crosshair": true` w **Preferences: Cursor Overlay Settings**.
-2. Włącz nakładkę i postaw kursor w tekście. Przerywany krzyżyk powinien przecinać się na kursorze.
-3. Domyślnie `title_offset` to `"auto"` (helper mierzy je sam z kliknięć myszą w tekst; do tego czasu pasek tytułu z AppKit, 0 na pełnym ekranie). Jeśli krzyżyk jest przesunięty w pionie, ustaw liczbę (w punktach, może być ujemna).
-4. **Cursor Overlay: Debug Coordinates** wypisuje do konsoli Sublime współrzędne z API
-   oraz listę okien Sublime z Quartz (bounds, PID, czy tytuł jest dostępny bez Nagrywania ekranu).
+| Command | What it does |
+|---|---|
+| Cursor Overlay: Toggle | Turns the overlay on and off. |
+| Cursor Overlay: Choose Style | Lists all styles, built-in and your own. Moving through the list previews the style at once; Enter saves it, Esc goes back. |
+| Cursor Overlay: Debug Coordinates | Prints coordinate data to the console, for troubleshooting. |
+| Preferences: Cursor Overlay Settings | Opens the default and user settings side by side. |
 
-## Do sprawdzenia (spike B)
+## Styles
 
-- Czy kliknięcia przechodzą przez nakładkę.
-- Czy nakładka jest nad Sublime w trybie pełnoekranowym.
-- Czy widać ją w Zoom, Meet i Teams przy udostępnianiu całego ekranu.
+A style has a name. The `style` setting selects one by name. Built-in styles are defined in
+`styles`; you add your own in `user_styles` in your user settings. They all appear in
+**Choose Style**. A user style with the same name as a built-in one replaces it.
+
+| Style | Animation | Landing | Sound |
+|---|---|---|---|
+| Line | flies along an arc, then thins and shortens from its tail | rings | slide whistle and a boing |
+| Arc | a thin, higher arc that shortens from its tail and fades out | flash | energy sword swing |
+| Rainbow | six bands of constant width | pixel-art cloud | bells and a pop |
+
+### Style keys
+
+| Key | Values |
+|---|---|
+| `name` | shown in Choose Style |
+| `description` | optional, shown under the name |
+| `kind` | `"line"` or `"rainbow"` |
+| `color` | line only: `#rrggbb` or `#rrggbbaa` |
+| `width` | line only: width in points |
+| `opacity` | from 0.05 (barely visible) to 1 (solid) |
+| `draw_ms` | line only: flight time to the new position (the rainbow always flies 210 ms, in sync with its sound) |
+| `vanish_ms` | time to disappear after the flight |
+| `ending` | line only: `"thin"` (thins to nothing) or `"fade"` (fades out); either way the line shortens from its tail |
+| `arc` | `"low"` or `"high"` |
+| `landing` | `"rings"`, `"flash"`, `"cloud"` or `"none"` |
+| `sound` | `"cartoon"`, `"saber"`, `"chimes"` or `"none"` |
+
+A style that leaves out some keys gets the defaults of its kind. Example for your user settings:
+
+```json
+{
+	"style": "Thick amber",
+	"user_styles": [
+		{
+			"name": "Thick amber",
+			"kind": "line",
+			"color": "#ffb333",
+			"width": 8,
+			"opacity": 0.5,
+			"landing": "rings",
+			"sound": "none",
+		},
+	],
+}
+```
+
+Sounds are synthesized by the helper; there are no sound files. With several cursors moving
+at once, the sound repeats up to four times, each time a third higher.
+
+## Other settings
+
+| Key | Default | Meaning |
+|---|---|---|
+| `pause_on_commands` | `["scroll_lines"]` | The overlay hides while these commands scroll the view and comes back 0.4 s after the last one, without a tail. Add your own commands that call `scroll_lines` internally (exact names). |
+| `min_distance_em` | `2.5` | Jumps shorter than this many character widths are not animated. |
+| `max_cursors` | `10` | Above this many cursors, only the primary cursor is animated. |
+| `only_when_frontmost` | `true` | Hide the overlay when Sublime is not the frontmost app. |
+| `title_offset` | `"auto"` | Vertical offset of the text area in the window, in points. See Troubleshooting. |
+| `crosshair` | `false` | Draws a calibration crosshair where the overlay sees the cursor. |
+
+## How it works
+
+- `CursorOverlay.py` (the plugin) computes the cursor centres in window coordinates with
+  `View.text_to_window`, scales them by `ui_scale`, and sends them to the helper as JSON,
+  one message per line, on its stdin. It sends the selected style with all its parameters too.
+- `helper/main.swift` (the helper) finds the Sublime window with `CGWindowListCopyWindowInfo`,
+  places a transparent, click-through window (`NSPanel`) over it and draws the animation with
+  Core Animation. It needs no Screen Recording or Accessibility permission. When Sublime quits,
+  the helper's stdin closes and the helper quits too.
+- The position of the text area inside the window (the title bar height) is measured from
+  your mouse clicks in the text. Until then the helper uses the AppKit title bar height
+  (32 pt on macOS 26), and 0 in full screen.
+
+## Troubleshooting
+
+- **The animation is offset vertically.** Click a few times in the text so the helper can
+  calibrate. If it is still off, turn on `"crosshair": true`, then set `title_offset` to a
+  number of points (it can be negative) until the crosshair crosses the cursor.
+- **Nothing is drawn after you change the plugin.** Sublime reloads the plugin and turns the
+  overlay off. Run **Cursor Overlay: Toggle** again.
+- **You rebuilt the helper.** Toggle the overlay off and on; that restarts the helper.
+- **`ui_scale` changed.** Restart Sublime; the plugin reads `ui_scale` once, at startup.
+
+Not tested yet: whether Zoom, Meet and Teams show the overlay when sharing the whole screen.
