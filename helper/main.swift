@@ -20,7 +20,7 @@ func log(_ message: String) {
     FileHandle.standardError.write((message + "\n").data(using: .utf8)!)
 }
 
-/// Nazwy zgodne ze starszymi ustawieniami ("color": "blue" itd.); zwykle kolor to #rrggbb.
+/// Names kept for older settings ("color": "blue" etc.); usually the color is #rrggbb.
 let lineColors: [String: NSColor] = [
     "blue": NSColor(srgbRed: 0.35, green: 0.78, blue: 0.98, alpha: 1),
     "amber": NSColor(srgbRed: 1.00, green: 0.70, blue: 0.20, alpha: 1),
@@ -222,15 +222,15 @@ final class StyleSound {
         for i in 0..<frames {
             let t = Double(i) / rate
             let x = (t - peak) / (t < peak ? peak * 0.6 : 0.07)
-            let bump = exp(-x * x)                  // 0..1: szybko narasta, szybko opada
+            let bump = exp(-x * x)                  // 0..1: rises quickly, falls quickly
             let f = 65 * (1 + 0.1 * bump)
             phase1 += 2 * .pi * f / rate
-            phase2 += 2 * .pi * f * 1.015 / rate    // rozstrojenie: dudnienie
+            phase2 += 2 * .pi * f * 1.015 / rate    // detuning: beating
             var v = 0.6 * sin(phase1) + 0.35 * sin(phase2) + 0.2 * sin(2 * phase1) + 0.08 * sin(3.01 * phase1)
             v = tanh(1.2 * v)                       // a slight buzz
             seed = seed &* 1_664_525 &+ 1_013_904_223
             let white = Double(seed) / Double(UInt32.max) * 2 - 1
-            noise += (0.015 + 0.06 * bump) * (white - noise)   // ciemny szum
+            noise += (0.015 + 0.06 * bump) * (white - noise)   // dark noise
             let fadeIn = min(t / 0.01, 1), fadeOut = min((total - t) / 0.02, 1)
             let env = bump * fadeIn * fadeOut
             out[i] = Float(env * (0.32 * v + 0.9 * noise))
@@ -600,7 +600,7 @@ final class Overlay {
             let t = CGFloat(i) / CGFloat(samples), u = 1 - t
             let p = CGPoint(x: u * u * a.x + 2 * u * t * c.x + t * t * b.x,
                             y: u * u * a.y + 2 * u * t * c.y + t * t * b.y)
-            // pochodna krzywej kwadratowej -> styczna -> normalna
+            // derivative of the quadratic curve -> tangent -> normal
             let tx = 2 * u * (c.x - a.x) + 2 * t * (b.x - c.x)
             let ty = 2 * u * (c.y - a.y) + 2 * t * (b.y - c.y)
             let len = max(hypot(tx, ty), 0.0001)
@@ -828,10 +828,10 @@ final class Overlay {
         let rows = Overlay.cloudPixels
         let w = rows[0].count, h = rows.count
         let palette: [Character: (UInt8, UInt8, UInt8)] = [
-            "X": (0x8f, 0xa6, 0xc4),   // obrys
-            "W": (0xff, 0xff, 0xff),   // chmurka
+            "X": (0x8f, 0xa6, 0xc4),   // outline
+            "W": (0xff, 0xff, 0xff),   // cloud
             "S": (0xd6, 0xe3, 0xf3),   // shadow
-            "E": (0x3b, 0x3b, 0x52),   // oczka
+            "E": (0x3b, 0x3b, 0x52),   // eyes
             "P": (0xff, 0x9e, 0xc4),   // blushes
         ]
         var data = [UInt8](repeating: 0, count: w * h * 4)
@@ -859,7 +859,7 @@ final class Overlay {
         layer.frame = CGRect(x: (p.x - size.width / 2).rounded(), y: (p.y - size.height / 2).rounded(),
                              width: size.width, height: size.height)
         layer.contents = image
-        layer.magnificationFilter = .nearest   // ostre piksele
+        layer.magnificationFilter = .nearest   // sharp pixels
         layer.opacity = 0
         let start = draw * Overlay.popAt, life = draw + fade - start
         let pop = CAKeyframeAnimation(keyPath: "transform.scale")
