@@ -261,6 +261,16 @@ class CursorOverlayDebugCommand(sublime_plugin.WindowCommand):
 
 
 class CursorOverlayListener(sublime_plugin.EventListener):
+    def on_text_command(self, view, command_name, args):
+        # Kliknięcie myszą w tekst: punkt kliknięcia we współrzędnych okna. Helper porównuje go
+        # z położeniem myszy na ekranie i sam wyznacza wysokość paska tytułu (kalibracja).
+        if not _enabled or command_name != "drag_select" or not is_main_view(view):
+            return None
+        event = (args or {}).get("event") or {}
+        if "x" in event and "y" in event:
+            send({"type": "click", "x": float(event["x"]), "y": float(event["y"])})
+        return None
+
     def on_selection_modified(self, view):
         if _enabled:
             # chwila na przewinięcie widoku za kursorem, zanim policzymy pozycję

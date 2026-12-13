@@ -7,6 +7,7 @@
 // Typy wiadomości:
 //   {"type": "config", "style": "brush", "color": "#ff3b30", "width": 10, ...}
 //   {"type": "cursors", "pid": 123, "view": 7, "em": 8.4, "cursors": [[x, y], ...], "scroll": false}
+//   {"type": "click", "x": 120.0, "y": 340.0}   // kliknięcie myszą, współrzędne okna Sublime (kalibracja)
 //   {"type": "show"} / {"type": "hide"} / {"type": "debug"} / {"type": "quit"}
 //
 // Punkty kursorów są we współrzędnych okna Sublime (View.text_to_window), y w dół.
@@ -106,7 +107,26 @@ func sublimeWindow(pid: pid_t) -> WindowInfo? {
 
 func distance(_ a: CGPoint, _ b: CGPoint) -> CGFloat { hypot(b.x - a.x, b.y - a.y) }
 
+/// Ostatnie próbki przesunięcia, osobno dla okna i pełnego ekranu; wynik to mediana.
+struct Calibration {
+    private var samples: [Bool: [CGFloat]] = [:]
+
+    mutating func add(_ value: CGFloat, fullScreen: Bool) {
+        var list = samples[fullScreen] ?? []
+        list.append(value)
+        if list.count > 7 { list.removeFirst() }
+        samples[fullScreen] = list
+    }
+
+    func offset(fullScreen: Bool) -> CGFloat? {
+        guard let list = samples[fullScreen], !list.isEmpty else { return nil }
+        let sorted = list.sorted()
+        return (sorted[sorted.count / 2] * 2).rounded() / 2   // mediana, do 0,5 pt
+    }
+}
+
 final class Overlay {
+    var calibration = Calibration()
     let panel: NSPanel
     let root = CALayer()
     let crossLayer = CAShapeLayer()
@@ -176,11 +196,36 @@ final class Overlay {
         CGPoint(x: p.x, y: root.bounds.height - (p.y + titleOffset))
     }
 
-    /// Wysokość paska tytułu okna Sublime. Zmierzone na macOS 26 / Sublime 4215: 28 pt,
-    /// a w trybie pełnoekranowym 0.
+    /// Przesunięcie między układem okna Sublime a górną krawędzią okna z Quartz (pasek tytułu).
+    /// Kolejność: ręczne title_offset z ustawień,
+    /// a bez niego wartość zmierzona na macOS 26 / Sublime 4215: 28 pt w oknie, 0 na pełnym ekranie.
+    /// Nie zależy od motywu, themed_title_bar ani paska zakładek (sprawdzone pikselowo).
+    /// (AppKit podaje dla zwykłego okna 32 pt, ale Sublime ma pasek 28 pt, więc tego nie używamy.)
     var titleOffset: CGFloat {
         if let manual = config.titleOffset { return manual }
-        return (window?.fullScreen ?? false) ? 0 : 28
+        let full = window?.fullScreen ?? false
+        // Kalibracja z kliknięć jest na razie tylko diagnostyczna (log), bo nie została
+        // jeszcze potwierdzona prawdziwymi kliknięciami; patrz calibrate(windowPoint:).
+        return full ? 0 : 28
+    }
+
+    /// Kalibracja z kliknięć: wtyczka podaje punkt kliknięcia we współrzędnych okna Sublime
+    /// (args["event"] komendy drag_select), helper zna położenie myszy na ekranie.
+    /// Różnica w pionie to szukane przesunięcie. Działa bez żadnych uprawnień.
+    func calibrate(windowPoint e: CGPoint) {
+        guard let w = sublimeWindow(pid: pid) else { return }
+        let mainHeight = NSScreen.screens.first?.frame.height ?? 0
+        let m = NSEvent.mouseLocation   // AppKit: y w górę
+        let dx = m.x - w.bounds.minX - e.x
+        let dy = (mainHeight - m.y) - w.bounds.minY - e.y
+        // mysz zdążyła się ruszyć albo punkt jest z innego układu: odrzucamy próbkę
+        guard abs(dx) <= 2, dy >= -2, dy <= 80 else {
+            log("kalibracja: odrzucona próbka dx=\(dx) dy=\(dy)")
+            return
+        }
+        calibration.add(dy, fullScreen: w.fullScreen)
+        let median = calibration.offset(fullScreen: w.fullScreen) ?? dy
+        log("kalibracja: próbka \(dy) pt, mediana \(median) pt, używane \(titleOffset) pt (pełny ekran: \(w.fullScreen))")
     }
 
     // MARK: wiadomości
@@ -212,6 +257,10 @@ final class Overlay {
             last = []
             lastView = nil
             panel.orderOut(nil)
+        case "click":
+            if let x = obj["x"] as? Double, let y = obj["y"] as? Double {
+                calibrate(windowPoint: CGPoint(x: x, y: y))
+            }
         case "debug":
             debug()
         case "quit":
