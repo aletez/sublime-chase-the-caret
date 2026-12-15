@@ -1,6 +1,6 @@
 {
 	// Name of the animation style. Pick it in the Command Palette with
-	// "Chase the Caret: Choose Style" (live preview). Names come from "styles" and "user_styles".
+	// "Chase the Caret: Choose Style". Names come from "styles" and "user_styles".
 	// "Off" turns the overlay off; choosing any other style turns it on again.
 	"style": "Rainbow",
 

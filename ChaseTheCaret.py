@@ -393,10 +393,9 @@ def sync_enabled():
     set_enabled(not style_is_off())
 
 
-def choose_style(name, save=True):
+def choose_style(name):
     settings().set("style", name)   # on_change turns the overlay on or off and sends the config
-    if save:
-        sublime.save_settings(SETTINGS_FILE)
+    sublime.save_settings(SETTINGS_FILE)
 
 
 class ChaseTheCaretOffCommand(sublime_plugin.ApplicationCommand):
@@ -475,14 +474,11 @@ class ChaseTheCaretRebuildCommand(sublime_plugin.ApplicationCommand):
 
 
 class ChaseTheCaretChooseStyleCommand(sublime_plugin.WindowCommand):
-    """Choose a style by name (built-in and user styles, and "Off") with live preview: moving
-    through the list changes the style at once, Enter saves it, Esc restores the previous one.
-    Choosing a style turns the overlay on; "Off" turns it off.
-    Jump the cursor around while choosing to see the animation."""
+    """Choose a style by name (built-in and user styles, and "Off"). Enter selects and saves it,
+    Esc changes nothing. Choosing a style turns the overlay on; "Off" turns it off."""
 
     def run(self):
         s = settings()
-        original = s.get("style", "")
         styles = all_styles()
         names = [OFF] + [e["name"] for e in styles]
         user = {str(e.get("name", "")).lower() for e in s.get("user_styles", []) if isinstance(e, dict)}
@@ -493,19 +489,13 @@ class ChaseTheCaretChooseStyleCommand(sublime_plugin.WindowCommand):
             items.append(sublime.QuickPanelItem(e["name"], details=e.get("description", ""),
                                                 annotation=" · ".join(x for x in (kind, annotation) if x)))
 
-        def preview(index):
-            if index >= 0:
-                choose_style(names[index], save=False)
-
         def done(index):
-            if index < 0:
-                choose_style(original, save=False)
-            else:
+            if index >= 0:
                 choose_style(names[index])
 
         current = OFF.lower() if style_is_off() else current_style()["name"].lower()
         selected = next((i for i, n in enumerate(names) if n.lower() == current), 0)
-        self.window.show_quick_panel(items, done, selected_index=selected, on_highlight=preview)
+        self.window.show_quick_panel(items, done, selected_index=selected)
 
 
 class ChaseTheCaretDebugCommand(sublime_plugin.WindowCommand):

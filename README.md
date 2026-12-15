@@ -38,7 +38,7 @@ Share the **whole screen**, not just the Sublime window: the overlay is a separa
 | Command | What it does |
 |---|---|
 | Chase the Caret: Rebuild and Restart | Stops the helper, rebuilds it with `helper/build.sh` and turns the overlay back on. Build output goes to the console. |
-| Chase the Caret: Choose Style | Lists all styles, built-in and your own, and **Off**. Choosing a style turns the overlay on. Moving through the list previews the style at once; Enter saves it, Esc goes back. |
+| Chase the Caret: Choose Style | Lists all styles, built-in and your own, and **Off**. Choosing a style turns the overlay on. Enter selects and saves it, Esc changes nothing. |
 | Chase the Caret: Off | Turns the overlay off (selects **Off**). |
 | Chase the Caret: Toggle Target | Shows or hides the target (the figure where the cursor lands) in every style, without making a new style. |
 | Chase the Caret: Debug Coordinates | Prints coordinate data to the console, for troubleshooting. |
