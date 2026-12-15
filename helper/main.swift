@@ -27,7 +27,7 @@ struct Config {
     var color = NSColor(srgbRed: 0.35, green: 0.78, blue: 0.98, alpha: 1)
     var width: CGFloat = 3       // line width in screen points (the plugin applies ui_scale)
     var sound = "none"           // "chimes", "saber", "cartoon" or "none"
-    var landing = "rings"        // landing effect: "rings", "flash", "cloud" or "none"
+    var landing = "none"         // landing effect: "cloud" or "none"
     var opacity: Float = 0.4
     var draw: Double = 0.14      // flight from the old position to the new one (rainbow: always rainbowFlight)
     var vanish: Double = 0.13    // vanishing after the flight
@@ -608,7 +608,7 @@ final class Overlay {
         layer.fillColor = nil
         layer.strokeColor = color
         layer.lineWidth = width
-        layer.lineCap = .round
+        layer.lineCap = .butt        // the ends are cut along the caret (caretCut)
         layer.lineJoin = .round
         layer.opacity = 0          // state after the animation: the layer is removed right after anyway
         return layer
@@ -620,11 +620,10 @@ final class Overlay {
     func line(from a: CGPoint, to b: CGPoint, many: Bool) {
         var width = config.width
         if many { width = max(width * 0.7, 1) }
-        var pts = arcPoints(from: a, to: b, bulge: bulge(from: a, to: b))
-        let mask = caretCut(&pts, width: width, start: true, end: true)
-        let layer = strokeLayer(pathThrough(pts), color: config.color.cgColor, width: width)
-        layer.lineCap = .butt
-        layer.mask = mask
+        let pts = arcPoints(from: a, to: b, bulge: bulge(from: a, to: b))
+        let cut = caretCut(pts, width: width)
+        let layer = strokeLayer(pathThrough(cut.extend(pts)), color: config.color.cgColor, width: width)
+        layer.mask = cut.mask
         let draw = config.draw, vanish = config.vanish, total = draw + vanish
 
         let grow = CABasicAnimation(keyPath: "strokeEnd")
@@ -669,76 +668,59 @@ final class Overlay {
         group.duration = total
         layer.add(group, forKey: "line")
         addTemporary(layer, lifetime: total)
-        land(at: b, draw: draw, vanish: vanish, width: width)
+        land(at: b, draw: draw, vanish: vanish)
     }
 
-    /// The line is cut the way the caret would cut it: along a vertical line through the
-    /// caret, so no corner sticks out past the cursor whatever the arrival angle (a square cut
-    /// across the line would leave one). The path is extended a little past the cut along its
-    /// direction there, so that the band reaches the cut over its whole width, and a mask keeps
-    /// only the side the line is on. The extension is capped at half a line height, so it stays
-    /// within the caret's height. `start` cuts the beginning of the line the same way.
-    func caretCut(_ pts: inout [CGPoint], width: CGFloat, start: Bool, end: Bool) -> CALayer? {
-        guard pts.count >= 2 else { return nil }
+    /// Both ends of a line or rainbow are cut the way the caret would cut them: along a vertical
+    /// line through the old and the new cursor position, so no corner sticks out past the
+    /// cursor whatever the angle (a square cut across the line would leave one).
+    /// `extend` lengthens a path (the centerline or a parallel rainbow band) a little past both
+    /// cuts along the centerline's direction there, so the band reaches each cut over its whole
+    /// width, and `mask` keeps only the part between the cuts. The extension is capped at half
+    /// a line height, so it stays within the caret's height. Where the line is nearly vertical,
+    /// a vertical cut would run along it, so that end keeps the square (butt) cut instead.
+    struct CaretCut {
+        var mask: CALayer?
+        var startStep = CGVector.zero, endStep = CGVector.zero
+
+        func extend(_ pts: [CGPoint]) -> [CGPoint] {
+            guard let first = pts.first, let last = pts.last else { return pts }
+            var out = pts
+            if startStep != .zero { out.insert(CGPoint(x: first.x + startStep.dx, y: first.y + startStep.dy), at: 0) }
+            if endStep != .zero { out.append(CGPoint(x: last.x + endStep.dx, y: last.y + endStep.dy)) }
+            return out
+        }
+    }
+
+    /// `pts`: the centerline; `width`: the full width of the line or of the whole rainbow.
+    func caretCut(_ pts: [CGPoint], width: CGFloat) -> CaretCut {
+        var result = CaretCut()
+        guard pts.count >= 2 else { return result }
         let bounds = root.bounds
         var lo = bounds.minX, hi = bounds.maxX
 
-        /// Extends the line past `p` along (dx, dy) and limits the kept side to the one opposite
-        /// to the extension. Returns the added point, or nil when the line is nearly vertical
-        /// there (a vertical cut would run along the line; the butt cap is enough then).
-        func cut(at p: CGPoint, outward dx: CGFloat, _ dy: CGFloat) -> CGPoint? {
+        /// The step past `p` along the outward direction (dx, dy); narrows the kept side.
+        func cut(at p: CGPoint, outward dx: CGFloat, _ dy: CGFloat) -> CGVector {
             let len = hypot(dx, dy)
-            guard len > 0.0001 else { return nil }
+            guard len > 0.0001 else { return .zero }
             let tx = dx / len, ty = dy / len
-            guard abs(tx) > 0.05 else { return nil }
+            guard abs(tx) > 0.05 else { return .zero }
             let reach = min(width / 2 * abs(ty / tx), lineHeight / 2)
             if tx > 0 { hi = min(hi, p.x) } else { lo = max(lo, p.x) }
-            return CGPoint(x: p.x + tx * reach, y: p.y + ty * reach)
+            return CGVector(dx: tx * reach, dy: ty * reach)
         }
 
-        if end, let b = pts.last, let q = cut(at: b, outward: b.x - pts[pts.count - 2].x,
-                                              b.y - pts[pts.count - 2].y) {
-            pts.append(q)
-        }
-        if start, let a = pts.first, let q = cut(at: a, outward: a.x - pts[1].x, a.y - pts[1].y) {
-            pts.insert(q, at: 0)
-        }
-        guard lo > bounds.minX || hi < bounds.maxX else { return nil }
+        let a = pts[0], a1 = pts[1], b = pts[pts.count - 1], b1 = pts[pts.count - 2]
+        result.startStep = cut(at: a, outward: a.x - a1.x, a.y - a1.y)
+        result.endStep = cut(at: b, outward: b.x - b1.x, b.y - b1.y)
+        guard lo > bounds.minX || hi < bounds.maxX else { return result }
         let mask = CAShapeLayer()
         mask.frame = bounds
         mask.path = CGPath(rect: CGRect(x: lo, y: bounds.minY, width: max(hi - lo, 0),
                                         height: bounds.height), transform: nil)
         mask.fillColor = NSColor.black.cgColor
-        return mask
-    }
-
-    /// Landing rings: when the head of the line reaches the cursor, two thin rings spread out
-    /// in the line color (like ripples on water).
-    func landingRings(at p: CGPoint, delay: Double, width: CGFloat) {
-        let radius = lineHeight * 0.5
-        for i in 0..<2 {
-            let ring = CAShapeLayer()
-            ring.frame = CGRect(x: p.x - radius, y: p.y - radius, width: radius * 2, height: radius * 2)
-            ring.path = CGPath(ellipseIn: ring.bounds, transform: nil)
-            ring.fillColor = nil
-            ring.strokeColor = config.color.cgColor
-            ring.lineWidth = max(min(width * 0.6, 3), 1.2)
-            ring.opacity = 0
-            let scale = CABasicAnimation(keyPath: "transform.scale")
-            scale.fromValue = 0.2
-            scale.toValue = 1.6
-            let fade = CABasicAnimation(keyPath: "opacity")
-            fade.fromValue = config.opacity
-            fade.toValue = 0
-            let group = CAAnimationGroup()
-            group.animations = [scale, fade]
-            group.duration = 0.45
-            group.beginTime = CACurrentMediaTime() + delay + Double(i) * 0.12
-            group.fillMode = .backwards
-            group.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            ring.add(group, forKey: "landing")
-            addTemporary(ring, lifetime: delay + Double(i) * 0.12 + 0.45)
-        }
+        result.mask = mask
+        return result
     }
 
     /// A small rainbow: six parallel bands (constant width along the whole length) fly along an
@@ -755,13 +737,17 @@ final class Overlay {
         // the rainbow flight has a fixed duration, because the bells and the pop are synced to it;
         // vanish_ms sets only the fading
         let draw = Overlay.rainbowFlight, fade = config.vanish
+        // all bands are cut together, along the caret at both ends (see caretCut)
+        let cut = caretCut(arcPoints(from: a, to: b, bulge: v), width: band * CGFloat(colors.count))
+        let container = CALayer()
+        container.frame = root.bounds
+        container.mask = cut.mask
         for (i, c) in colors.enumerated() {
             // red on the outside of the arc, violet inside, as in a real rainbow
             let offset = (CGFloat(colors.count - 1) / 2 - CGFloat(i)) * band
-            let layer = strokeLayer(pathThrough(arcPoints(from: a, to: b, bulge: v, offset: offset)),
+            let layer = strokeLayer(pathThrough(cut.extend(arcPoints(from: a, to: b, bulge: v, offset: offset))),
                                     color: NSColor(srgbRed: c.0, green: c.1, blue: c.2, alpha: 1).cgColor,
                                     width: band + 0.5)   // +0.5 pt: no gaps between bands
-            layer.lineCap = .butt
             let grow = CABasicAnimation(keyPath: "strokeEnd")
             grow.fromValue = 0
             grow.toValue = 1
@@ -772,51 +758,15 @@ final class Overlay {
             group.animations = [grow, holdThenFade(draw: draw, fade: fade)]
             group.duration = draw + fade
             layer.add(group, forKey: "rainbow")
-            addTemporary(layer, lifetime: draw + fade)
+            container.addSublayer(layer)
         }
-        land(at: b, draw: draw, vanish: fade, width: band * 2)
+        addTemporary(container, lifetime: draw + fade)
+        land(at: b, draw: draw, vanish: fade)
     }
 
-    /// The landing effect of the selected style (the "landing" setting).
-    func land(at b: CGPoint, draw: Double, vanish: Double, width: CGFloat) {
-        switch config.landing {
-        case "rings": landingRings(at: b, delay: draw * 0.9, width: width)
-        case "flash": flash(at: b, delay: draw * 0.95)
-        case "cloud": cloud(at: b, draw: draw, fade: vanish)
-        default: break
-        }
-    }
-
-    /// Flash: a bright core and a glow in the line color that flare up on landing and fade.
-    func flash(at p: CGPoint, delay: Double) {
-        let radius = lineHeight * 0.45
-        let life = 0.3
-        for (scaleTo, color, alpha) in [(1.6, config.color.cgColor, Float(config.opacity)),
-                                        (0.8, NSColor.white.cgColor, max(Float(config.opacity), 0.7))] {
-            let dot = CAShapeLayer()
-            dot.frame = CGRect(x: p.x - radius, y: p.y - radius, width: radius * 2, height: radius * 2)
-            dot.path = CGPath(ellipseIn: dot.bounds, transform: nil)
-            dot.fillColor = color
-            dot.shadowColor = color
-            dot.shadowRadius = radius * 0.8
-            dot.shadowOpacity = 1
-            dot.shadowOffset = .zero
-            dot.opacity = 0
-            let scale = CABasicAnimation(keyPath: "transform.scale")
-            scale.fromValue = 0.15
-            scale.toValue = scaleTo
-            let fade = CAKeyframeAnimation(keyPath: "opacity")
-            fade.values = [alpha, alpha, 0]
-            fade.keyTimes = [0, 0.25, 1]
-            let group = CAAnimationGroup()
-            group.animations = [scale, fade]
-            group.duration = life
-            group.beginTime = CACurrentMediaTime() + delay
-            group.fillMode = .backwards
-            group.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            dot.add(group, forKey: "flash")
-            addTemporary(dot, lifetime: delay + life)
-        }
+    /// The landing effect of the selected style (the "landing" setting: "cloud" or "none").
+    func land(at b: CGPoint, draw: Double, vanish: Double) {
+        if config.landing == "cloud" { cloud(at: b, draw: draw, fade: vanish) }
     }
 
     /// Opacity: full (per the settings) while drawing and a moment after, then to zero.
@@ -866,16 +816,19 @@ final class Overlay {
     }()
 
     /// The cloud appears when the rainbow reaches the new position (the moment of the "pop")
-    /// and fades together with the rainbow.
+    /// and fades together with the rainbow. It sits half a line below the cursor and behind
+    /// the rainbow.
     func cloud(at p: CGPoint, draw: Double, fade: Double) {
         guard let image = Overlay.cloudImage else { return }
         let px = max((lineHeight / 8).rounded(), 2)   // one cloud pixel in points
         let size = CGSize(width: CGFloat(image.width) * px, height: CGFloat(image.height) * px)
         let layer = CALayer()
-        layer.frame = CGRect(x: (p.x - size.width / 2).rounded(), y: (p.y - size.height / 2).rounded(),
+        let center = CGPoint(x: p.x, y: p.y - lineHeight / 2)   // layer coordinates: y up
+        layer.frame = CGRect(x: (center.x - size.width / 2).rounded(), y: (center.y - size.height / 2).rounded(),
                              width: size.width, height: size.height)
         layer.contents = image
         layer.magnificationFilter = .nearest   // sharp pixels
+        layer.zPosition = -1                   // behind the rainbow
         layer.opacity = 0
         let start = draw * Overlay.popAt, life = draw + fade - start
         let pop = CAKeyframeAnimation(keyPath: "transform.scale")

@@ -114,7 +114,7 @@ def stop_helper():
 STYLE_DEFAULTS = {
     "line": {
         "color": "#5ac8fa", "width": 3, "opacity": 0.4, "draw_ms": 140, "vanish_ms": 130,
-        "ending": "thin", "arc": "low", "landing": "rings", "sound": "none",
+        "ending": "thin", "arc": "low", "landing": "none", "sound": "none",
     },
     "rainbow": {
         "opacity": 0.4, "vanish_ms": 260, "arc": "low", "landing": "cloud", "sound": "none",

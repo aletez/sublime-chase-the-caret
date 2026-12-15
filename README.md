@@ -50,9 +50,12 @@ A style has a name. The `style` setting selects one by name. Built-in styles are
 
 | Style | Animation | Landing | Sound |
 |---|---|---|---|
-| Line | flies along an arc, then thins and shortens from its tail | rings | slide whistle and a boing |
-| Arc | a thin, higher arc that shortens from its tail and fades out | flash | energy sword swing |
-| Rainbow | six bands of constant width | pixel-art cloud | bells and a pop |
+| Line | flies along an arc, then thins and shortens from its tail | none | slide whistle and a boing |
+| Arc | a thin, higher arc that shortens from its tail and fades out | none | energy sword swing |
+| Rainbow | six bands of constant width | pixel-art cloud, half a line below the cursor, behind the rainbow | bells and a pop |
+
+Both ends of every line and rainbow are cut along the caret (vertically, as if the caret
+sliced them), so even a thick line never sticks out past the cursor.
 
 ### Style keys
 
@@ -66,9 +69,9 @@ A style has a name. The `style` setting selects one by name. Built-in styles are
 | `opacity` | from 0.05 (barely visible) to 1 (solid) |
 | `draw_ms` | line only: flight time to the new position (the rainbow always flies 210 ms, in sync with its sound) |
 | `vanish_ms` | time to disappear after the flight |
-| `ending` | line only: `"thin"` (thins to nothing) or `"fade"` (fades out); either way the line shortens from its tail. The head of the line is always cut along the caret, so even a thick line never goes past the cursor. |
+| `ending` | line only: `"thin"` (thins to nothing) or `"fade"` (fades out); either way the line shortens from its tail |
 | `arc` | `"low"` or `"high"` |
-| `landing` | `"rings"`, `"flash"`, `"cloud"` or `"none"` |
+| `landing` | `"cloud"` or `"none"` |
 | `sound` | `"cartoon"`, `"saber"`, `"chimes"` or `"none"` |
 
 A style that leaves out some keys gets the defaults of its kind. Example for your user settings:
@@ -83,7 +86,7 @@ A style that leaves out some keys gets the defaults of its kind. Example for you
 			"color": "#ffb333",
 			"width": 8,
 			"opacity": 0.5,
-			"landing": "rings",
+			"landing": "none",
 			"sound": "none",
 		},
 	],

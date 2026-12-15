@@ -17,10 +17,11 @@
 	//   "vanish_ms"         time to disappear after the flight
 	//   "ending"            line only: how the line vanishes while it shortens from its tail,
 	//                       "thin" (thins to nothing) or "fade" (fades out)
-	//                       (the head is always cut along the caret, so it never goes past it)
+	// Both ends of every line and rainbow are cut along the caret, so even a thick line never
+	// sticks out past the cursor.
 	//   "arc"               "low" or "high"
-	//   "landing"           effect where the cursor lands: "rings" (ripples), "flash" (a glow),
-	//                       "cloud" (a pixel-art cloud) or "none"
+	//   "landing"           effect where the cursor lands: "cloud" (a pixel-art cloud half a line
+	//                       below the cursor, behind the rainbow) or "none"
 	//   "sound"             "cartoon" (slide whistle and a boing), "saber" (a humming energy
 	//                       sword swing), "chimes" (bells and a pop) or "none"
 	// A style without some keys gets the defaults of its kind.
@@ -38,7 +39,7 @@
 			"vanish_ms": 130,
 			"ending": "thin",
 			"arc": "low",
-			"landing": "rings",
+			"landing": "none",
 			"sound": "cartoon",
 		},
 		{
@@ -52,7 +53,7 @@
 			"vanish_ms": 390,
 			"ending": "fade",
 			"arc": "high",
-			"landing": "flash",
+			"landing": "none",
 			"sound": "saber",
 		},
 		{

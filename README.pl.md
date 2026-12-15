@@ -50,9 +50,12 @@ w **Choose Style**. Styl użytkownika o nazwie wbudowanego zastępuje go.
 
 | Styl | Animacja | Lądowanie | Dźwięk |
 |---|---|---|---|
-| Line | leci łukiem, potem cienieje i skraca się od tyłu | kręgi | gwizdek ślizgowy i „boing” |
-| Arc | cienki, wyższy łuk, który skraca się od tyłu i gaśnie | błysk | machnięcie energetycznym mieczem |
-| Rainbow | sześć pasm stałej szerokości | pikselowa chmurka | dzwoneczki i „pyk” |
+| Line | leci łukiem, potem cienieje i skraca się od tyłu | brak | gwizdek ślizgowy i „boing” |
+| Arc | cienki, wyższy łuk, który skraca się od tyłu i gaśnie | brak | machnięcie energetycznym mieczem |
+| Rainbow | sześć pasm stałej szerokości | pikselowa chmurka, pół wiersza pod kursorem, za tęczą | dzwoneczki i „pyk” |
+
+Oba końce każdej linii i tęczy są ucięte wzdłuż kursora (pionowo, jakby kursor je przeciął),
+więc nawet gruba linia nie wystaje poza kursor.
 
 ### Klucze stylu
 
@@ -66,9 +69,9 @@ w **Choose Style**. Styl użytkownika o nazwie wbudowanego zastępuje go.
 | `opacity` | od 0.05 (prawie niewidoczne) do 1 (pełne) |
 | `draw_ms` | tylko linia: czas lotu do nowego miejsca (tęcza leci zawsze 210 ms, zgrana z dźwiękiem) |
 | `vanish_ms` | czas znikania po locie |
-| `ending` | tylko linia: `"thin"` (cienieje do zera) albo `"fade"` (gaśnie); w obu przypadkach skraca się od tyłu. Głowa linii jest zawsze ucięta wzdłuż kursora, więc nawet gruba linia nie wychodzi poza kursor. |
+| `ending` | tylko linia: `"thin"` (cienieje do zera) albo `"fade"` (gaśnie); w obu przypadkach skraca się od tyłu |
 | `arc` | `"low"` albo `"high"` |
-| `landing` | `"rings"`, `"flash"`, `"cloud"` albo `"none"` |
+| `landing` | `"cloud"` albo `"none"` |
 | `sound` | `"cartoon"`, `"saber"`, `"chimes"` albo `"none"` |
 
 Styl bez niektórych kluczy dostaje wartości domyślne swojego rodzaju. Przykład do ustawień
@@ -84,7 +87,7 @@ użytkownika:
 			"color": "#ffb333",
 			"width": 8,
 			"opacity": 0.5,
-			"landing": "rings",
+			"landing": "none",
 			"sound": "none",
 		},
 	],
