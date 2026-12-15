@@ -50,11 +50,11 @@ A style has a name. The `style` setting selects one by name. Built-in styles are
 
 | Style | Animation | Landing | Sound |
 |---|---|---|---|
-| Rainbow | a quick little rainbow of six constant-width bands | pixel-art cloud, half a line below the cursor, behind the rainbow | bells and a pop |
+| Rainbow | a quick rainbow, 20 pt wide, of six constant-width bands | pixel-art cloud, half a line below the cursor, behind the rainbow | bells and a pop |
 | White Trace | a broad (20 pt), translucent white swipe, like a finger tracing the way on a fogged window | none | none |
 | Blue Mark | a broad (20 pt), translucent blue highlighter stroke that marks where the caret went | none | none |
 | Golden Thread | Ariadne's thread: a thin (5 pt) golden line to follow through the labyrinth of code; fades out | none | none |
-| Rabbit Hop | the White Rabbit's hop: a quick, high, thin (4 pt) pink bound to where the caret ran off to | none | none |
+| Rabbit Hop | the White Rabbit's hop: a quick, high, broad (20 pt) pink bound to where the caret ran off to | none | none |
 | Firefly | a firefly at dusk: a thin (3 pt) green glow that lingers a moment, then fades | none | none |
 
 Both ends of every line and rainbow are cut along the caret (vertically, as if the caret
@@ -68,7 +68,7 @@ sliced them), so even a thick line never sticks out past the cursor.
 | `description` | optional, shown under the name |
 | `kind` | `"line"` or `"rainbow"` |
 | `color` | line only: `#rrggbb` or `#rrggbbaa` |
-| `width` | line only: width in points |
+| `width` | width in points (rainbow: of all six bands together) |
 | `opacity` | from 0.05 (barely visible) to 1 (solid) |
 | `draw_ms` | flight time to the new position; the sounds follow it |
 | `vanish_ms` | time to disappear after the flight |

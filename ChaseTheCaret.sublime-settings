@@ -10,7 +10,7 @@
 	//   "description"       optional, shown under the name
 	//   "kind"              "line" or "rainbow"
 	//   "color"             line only: #rrggbb or #rrggbbaa
-	//   "width"             line only: width in points
+	//   "width"             width in points (rainbow: of all six bands together)
 	//   "opacity"           from 0.05 (barely visible) to 1 (solid)
 	//   "draw_ms"           flight from the old cursor position to the new one (sounds follow it)
 	//   "vanish_ms"         time to disappear after the flight
@@ -30,6 +30,7 @@
 			"name": "Rainbow",
 			"description": "a quick little rainbow that lands in a pixel-art cloud, with bells and a pop",
 			"kind": "rainbow",
+			"width": 20,
 			"opacity": 0.4,
 			"draw_ms": 40,
 			"vanish_ms": 130,
@@ -88,7 +89,7 @@
 			"description": "the White Rabbit's hop: a quick, high pink bound to where the caret ran off to",
 			"kind": "line",
 			"color": "#ff73b3",
-			"width": 4,
+			"width": 20,
 			"opacity": 0.6,
 			"draw_ms": 70,
 			"vanish_ms": 160,

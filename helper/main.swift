@@ -747,13 +747,13 @@ final class Overlay {
     /// A small rainbow: six parallel bands (constant width along the whole length) fly along an
     /// arc from the old position to the new one. The rainbow does not curl up or thin out:
     /// it fades all at once. The landing effect (by default a pixel-art cloud) follows.
-    /// Color and width from the style are ignored (the width depends only on the line height).
+    /// The style color is ignored; "width" is the width of the whole rainbow (all six bands).
     func rainbow(from a: CGPoint, to b: CGPoint) {
         let colors: [(CGFloat, CGFloat, CGFloat)] = [
             (1.00, 0.23, 0.19), (1.00, 0.58, 0.00), (1.00, 0.84, 0.04),
             (0.20, 0.78, 0.35), (0.04, 0.52, 1.00), (0.69, 0.32, 0.87),
         ]
-        let band = max((lineHeight * 0.1).rounded(), 1.5)
+        let band = max(config.width / CGFloat(colors.count), 1)
         let v = bulge(from: a, to: b)
         // the bells and the pop scale with the flight time, so they stay in sync with any draw_ms
         let draw = config.draw, fade = config.vanish

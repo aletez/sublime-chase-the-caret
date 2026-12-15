@@ -50,11 +50,11 @@ w **Choose Style**. Styl użytkownika o nazwie wbudowanego zastępuje go.
 
 | Styl | Animacja | Lądowanie | Dźwięk |
 |---|---|---|---|
-| Rainbow | szybka, mała tęcza z sześciu pasm stałej szerokości | pikselowa chmurka, pół wiersza pod kursorem, za tęczą | dzwoneczki i „pyk” |
+| Rainbow | szybka tęcza szerokości 20 pt z sześciu pasm stałej szerokości | pikselowa chmurka, pół wiersza pod kursorem, za tęczą | dzwoneczki i „pyk” |
 | White Trace | szerokie (20 pt), półprzezroczyste białe pociągnięcie, jak palec kreślący drogę na zaparowanej szybie | brak | brak |
 | Blue Mark | szerokie (20 pt), półprzezroczyste niebieskie pociągnięcie zakreślacza, które zaznacza drogę kursora | brak | brak |
 | Golden Thread | nić Ariadny: cienka (5 pt) złota nić, za którą idziesz przez labirynt kodu; gaśnie | brak | brak |
-| Rabbit Hop | skok Białego Królika: szybki, wysoki, cienki (4 pt) różowy sus tam, dokąd uciekł kursor | brak | brak |
+| Rabbit Hop | skok Białego Królika: szybki, wysoki, szeroki (20 pt) różowy sus tam, dokąd uciekł kursor | brak | brak |
 | Firefly | świetlik o zmierzchu: cienka (3 pt) zielona poświata, która chwilę się utrzymuje, a potem gaśnie | brak | brak |
 
 Oba końce każdej linii i tęczy są ucięte wzdłuż kursora (pionowo, jakby kursor je przeciął),
@@ -68,7 +68,7 @@ więc nawet gruba linia nie wystaje poza kursor.
 | `description` | opcjonalny opis pod nazwą |
 | `kind` | `"line"` albo `"rainbow"` |
 | `color` | tylko linia: `#rrggbb` albo `#rrggbbaa` |
-| `width` | tylko linia: grubość w punktach |
+| `width` | grubość w punktach (tęcza: wszystkich sześciu pasm razem) |
 | `opacity` | od 0.05 (prawie niewidoczne) do 1 (pełne) |
 | `draw_ms` | czas lotu do nowego miejsca; dźwięki się do niego dopasowują |
 | `vanish_ms` | czas znikania po locie |
