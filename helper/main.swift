@@ -336,6 +336,8 @@ final class Overlay {
     let sound = StyleSound()
     var lineHeight: CGFloat = 20   // text line height in points, from the plugin
     var caretColor: NSColor? = nil // caret color of the view's color scheme, from the plugin
+    var jump = 0                   // counts animated jumps (all cursors moving at once = one jump)
+    var clouds: [(jump: Int, layer: CALayer)] = []   // clouds still on screen
 
     /// The line color: the style color, or the caret color for "color": "caret".
     var lineColor: CGColor {
@@ -554,6 +556,7 @@ final class Overlay {
         let threshold = config.minDistanceEm * max(em, 1)
         let many = points.count > 1
         var moved = 0
+        jump += 1
         for (from, to) in pair(previous: previous, next: points) {
             // without a previous position (new view, new cursor) we draw nothing
             guard let from = from, distance(from, to) >= threshold else { continue }
@@ -901,6 +904,27 @@ final class Overlay {
         group.fillMode = .backwards
         layer.add(group, forKey: "cloud")
         addTemporary(layer, lifetime: start + life)
+        // at most two jumps' clouds on screen: older ones fade out quickly
+        clouds.removeAll { $0.layer.superlayer == nil }
+        for old in clouds where old.jump < jump - 1 { dismiss(old.layer) }
+        clouds.removeAll { $0.jump < jump - 1 }
+        clouds.append((jump: jump, layer: layer))
+    }
+
+    /// Fades a layer out quickly from wherever its animation is now, then removes it.
+    func dismiss(_ layer: CALayer, duration: Double = 0.12) {
+        let current = layer.presentation()?.opacity ?? layer.opacity
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer.removeAllAnimations()
+        layer.opacity = 0
+        CATransaction.commit()
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = current
+        fade.toValue = 0
+        fade.duration = duration
+        layer.add(fade, forKey: "dismiss")
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration + 0.02) { layer.removeFromSuperlayer() }
     }
 
     /// Fraction of the flight time at which the cloud pops (the pop sound plays at the same moment).
