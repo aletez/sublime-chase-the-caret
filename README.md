@@ -72,7 +72,8 @@ sliced them), so even a thick line never sticks out past the cursor.
 | `ending` | line only: `"thin"` (thins to nothing) or `"fade"` (fades out); either way the line shortens from its tail |
 | `arc` | `"low"` or `"high"` |
 | `landing` | `"cloud"` or `"none"` |
-| `sound` | `"cartoon"`, `"saber"`, `"chimes"` or `"none"` |
+| `flight_sound` | during the flight: `"whistle"`, `"bells"`, `"saber"` or `"none"` |
+| `landing_sound` | on landing: `"boing"`, `"pop"` or `"none"` |
 
 A style that leaves out some keys gets the defaults of its kind. Example for your user settings:
 
@@ -87,7 +88,8 @@ A style that leaves out some keys gets the defaults of its kind. Example for you
 			"width": 8,
 			"opacity": 0.5,
 			"landing": "none",
-			"sound": "none",
+			"flight_sound": "none",
+			"landing_sound": "none",
 		},
 	],
 }

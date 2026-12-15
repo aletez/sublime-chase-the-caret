@@ -26,7 +26,8 @@ struct Config {
     var kind = "line"            // animation kind: "line" or "rainbow"
     var color = NSColor(srgbRed: 0.35, green: 0.78, blue: 0.98, alpha: 1)
     var width: CGFloat = 3       // line width in screen points (the plugin applies ui_scale)
-    var sound = "none"           // "chimes", "saber", "cartoon" or "none"
+    var flightSound = "none"     // "whistle", "bells", "saber" or "none"
+    var landingSound = "none"    // "boing", "pop" or "none"
     var landing = "none"         // landing effect: "cloud" or "none"
     var opacity: Float = 0.4
     var draw: Double = 0.14      // flight from the old position to the new one (rainbow: always rainbowFlight)
@@ -116,14 +117,17 @@ func sublimeWindow(pid: pid_t) -> WindowInfo? {
 
 func distance(_ a: CGPoint, _ b: CGPoint) -> CGFloat { hypot(b.x - a.x, b.y - a.y) }
 
-/// Style sounds, synthesized in code (no files): "chimes" (rainbow), "saber" (arc), "cartoon" (line).
-/// The audio engine starts only when a sound is first needed.
+/// Style sounds, synthesized in code (no files). A jump has a flight sound and a landing sound,
+/// chosen separately: flight "whistle" (slide whistle), "bells", "saber" (energy sword swing)
+/// or "none"; landing "boing", "pop" or "none". The audio engine starts only when a sound is
+/// first needed.
 final class StyleSound {
     private let engine = AVAudioEngine()
     private let player = AVAudioPlayerNode()
     private let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1)!
+    private var rate: Double { format.sampleRate }
     private var ready = false
-    private var cache: [String: AVAudioPCMBuffer] = [:]   // key: kind, flight in ms, voices
+    private var cache: [String: AVAudioPCMBuffer] = [:]   // key: sounds, flight in ms, voices
 
     func prepare() {
         guard !ready else { return }
@@ -138,37 +142,58 @@ final class StyleSound {
         }
     }
 
-    /// kind: "chimes", "saber" or "cartoon"; flight: time of the flight to the new position.
-    /// voices > 1 (several cursors at once): the sound repeats up to 4 times, every 45 ms and
-    /// a major third higher each time, more quietly, so that it does not add up to noise.
-    func play(_ kind: String, flight: Double, voices: Int = 1) {
+    /// flight: time of the flight to the new position. voices > 1 (several cursors at once):
+    /// the sound repeats up to 4 times, every 45 ms and a major third higher each time, more
+    /// quietly, so that it does not add up to noise.
+    func play(flightSound: String, landingSound: String, flight: Double, voices: Int = 1) {
+        guard flightSound != "none" || landingSound != "none" else { return }
         prepare()
         guard ready else { return }
         let n = min(max(voices, 1), 4)
-        let key = "\(kind)-\(Int(flight * 1000))-\(n)"
-        let buffer = cache[key] ?? render(kind, flight: flight, voices: n)
+        let key = "\(flightSound)-\(landingSound)-\(Int(flight * 1000))-\(n)"
+        let buffer = cache[key] ?? render(flightSound, landingSound, flight: flight, voices: n)
         cache[key] = buffer
         // .interrupts: a new jump cuts off the previous sound instead of queueing after it
         player.scheduleBuffer(buffer, at: nil, options: [.interrupts], completionHandler: nil)
         if !player.isPlaying { player.play() }
     }
 
-    private func render(_ kind: String, flight: Double, voices: Int) -> AVAudioPCMBuffer {
-        let buffer: AVAudioPCMBuffer
-        switch kind {
-        case "saber": buffer = renderSaber(flight: flight)
-        case "cartoon": buffer = renderCartoon(flight: flight)
-        default: buffer = renderChimes(flight: flight)
+    private func render(_ flightSound: String, _ landingSound: String, flight: Double,
+                        voices: Int) -> AVAudioPCMBuffer {
+        var parts: [(start: Double, samples: [Float])] = []
+        switch flightSound {
+        case "whistle": parts.append((start: 0, samples: whistle(flight: flight)))
+        case "bells": parts.append((start: 0, samples: bells(flight: flight)))
+        case "saber": parts.append((start: 0, samples: saber(flight: flight)))
+        default: break
         }
-        return voices > 1 ? chorus(buffer, voices: voices) : buffer
+        switch landingSound {
+        case "boing": parts.append((start: flight, samples: boing()))
+        case "pop": parts.append((start: flight * Overlay.popAt, samples: pop()))   // with the cloud
+        default: break
+        }
+        let length = parts.map { Int($0.start * rate) + $0.samples.count }.max() ?? 1
+        var mix = [Float](repeating: 0, count: max(length, 1))
+        for part in parts {
+            let start = Int(part.start * rate)
+            for (i, v) in part.samples.enumerated() { mix[start + i] += v }
+        }
+        return buffer(voices > 1 ? chorus(mix, voices: voices) : mix)
+    }
+
+    private func buffer(_ samples: [Float]) -> AVAudioPCMBuffer {
+        let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count))!
+        buffer.frameLength = AVAudioFrameCount(samples.count)
+        let out = buffer.floatChannelData![0]
+        for (i, v) in samples.enumerated() { out[i] = v }
+        return buffer
     }
 
     /// Copies of the sound: each one 45 ms later and a major third (×1.26) higher.
-    private func chorus(_ source: AVAudioPCMBuffer, voices: Int) -> AVAudioPCMBuffer {
-        let rate = format.sampleRate
-        let src = source.floatChannelData![0], length = Int(source.frameLength)
+    private func chorus(_ src: [Float], voices: Int) -> [Float] {
+        let length = src.count
         let step = Int(0.045 * rate)
-        let (buffer, out, frames) = makeBuffer(seconds: Double(length + step * (voices - 1)) / rate)
+        var out = [Float](repeating: 0, count: length + step * (voices - 1))
         let gain = Float(1 / sqrt(Double(voices)))
         for v in 0..<voices {
             let speed = pow(1.26, Double(v))   // higher = played faster
@@ -177,34 +202,24 @@ final class StyleSound {
             while true {
                 let pos = Double(i) * speed
                 let j = Int(pos)
-                guard j + 1 < length, start + i < frames else { break }
+                guard j + 1 < length, start + i < out.count else { break }
                 let frac = Float(pos - Double(j))
                 out[start + i] += gain * (src[j] * (1 - frac) + src[j + 1] * frac)
                 i += 1
             }
         }
-        return buffer
-    }
-
-    private func makeBuffer(seconds: Double) -> (AVAudioPCMBuffer, UnsafeMutablePointer<Float>, Int) {
-        let frames = AVAudioFrameCount(seconds * format.sampleRate)
-        let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames)!
-        buffer.frameLength = frames
-        let out = buffer.floatChannelData![0]
-        for i in 0..<Int(frames) { out[i] = 0 }
-        return (buffer, out, Int(frames))
+        return out
     }
 
     /// Energy sword swing: a short, deep "vwoom". A low, detuned tone around 65 Hz with a buzz
     /// that swells and falls around the landing (only a slight Doppler shift, so it does not
     /// sound like an engine), plus a dark whoosh of air. About 0.35 s long.
-    private func renderSaber(flight: Double) -> AVAudioPCMBuffer {
-        let rate = format.sampleRate
+    private func saber(flight: Double) -> [Float] {
         let peak = min(flight, 0.2)                 // peak at landing, at most 0.2 s in
         let total = peak + 0.15
-        let (buffer, out, frames) = makeBuffer(seconds: total)
+        var out = [Float](repeating: 0, count: Int(total * rate))
         var phase1 = 0.0, phase2 = 0.0, noise = 0.0, seed: UInt32 = 12345
-        for i in 0..<frames {
+        for i in 0..<out.count {
             let t = Double(i) / rate
             let x = (t - peak) / (t < peak ? peak * 0.6 : 0.07)
             let bump = exp(-x * x)                  // 0..1: rises quickly, falls quickly
@@ -220,29 +235,31 @@ final class StyleSound {
             let env = bump * fadeIn * fadeOut
             out[i] = Float(env * (0.32 * v + 0.9 * noise))
         }
-        return buffer
+        return out
     }
 
-    /// Cartoon: a slide whistle going up during the flight and a short springy "boing" on
-    /// landing: a jaw harp with a wide, quickly fading vibrato (about 0.35 s), slightly
-    /// overdriven, with a short "plum" thud at the start.
-    private func renderCartoon(flight: Double) -> AVAudioPCMBuffer {
-        let rate = format.sampleRate
-        let boingLength = 0.35
-        let (buffer, out, frames) = makeBuffer(seconds: flight + boingLength)
+    /// Slide whistle going up during the flight.
+    private func whistle(flight: Double) -> [Float] {
+        var out = [Float](repeating: 0, count: Int(flight * rate))
         var phase = 0.0
-        let whistleEnd = Int(flight * rate)
-        for i in 0..<min(whistleEnd, frames) {
+        for i in 0..<out.count {
             let t = Double(i) / rate
             let k = t / max(flight, 0.01)
             let f = 520 * pow(2.6, k) * (1 + 0.03 * sin(2 * .pi * 7 * t))
             phase += 2 * .pi * f / rate
             let env = min(t / 0.01, 1) * min((flight - t) / 0.01, 1)
-            out[i] += Float(0.11 * env * (sin(phase) + 0.15 * sin(2 * phase)))
+            out[i] = Float(0.11 * env * (sin(phase) + 0.15 * sin(2 * phase)))
         }
-        phase = 0
-        var thud = 0.0
-        for i in 0..<Int(boingLength * rate) where whistleEnd + i < frames {
+        return out
+    }
+
+    /// A short springy "boing": a jaw harp with a wide, quickly fading vibrato (about 0.35 s),
+    /// slightly overdriven, with a short "plum" thud at the start.
+    private func boing() -> [Float] {
+        let length = 0.35
+        var out = [Float](repeating: 0, count: Int(length * rate))
+        var phase = 0.0, thud = 0.0
+        for i in 0..<out.count {
             let t = Double(i) / rate
             // the vibrato slows (from 11 to about 7 Hz) and weakens, the pitch rises a little: "boyoyoying"
             let wobbleRate = 9 + 5 * exp(-t * 6)
@@ -251,45 +268,45 @@ final class StyleSound {
             phase += 2 * .pi * f / rate
             let raw = sin(phase) + 0.5 * sin(2 * phase) + 0.25 * sin(3 * phase)
             let twang = tanh(2.2 * raw)                       // jaw harp twang
-            let env = exp(-t * 7) * min(t / 0.004, 1) * min((boingLength - t) / 0.03, 1)
+            let env = exp(-t * 7) * min(t / 0.004, 1) * min((length - t) / 0.03, 1)
             thud += 2 * .pi * (90 + 160 * exp(-t * 40)) / rate
             let plum = sin(thud) * exp(-t * 28)                // a short "plum" at the start
-            out[whistleEnd + i] += Float(0.2 * env * twang + 0.3 * plum)
+            out[i] = Float(0.2 * env * twang + 0.3 * plum)
         }
-        return buffer
+        return out
     }
 
-    /// Four bells (E6, G#6, B6, E7) spread over the flight and a "pop" when the cloud appears.
-    /// A bell: the fundamental and an inharmonic partial (×2.76) with exponential decay;
-    /// the pop: a short tone falling from about 900 to 250 Hz.
-    private func renderChimes(flight: Double) -> AVAudioPCMBuffer {
-        let rate = format.sampleRate
-        let popTime = flight * Overlay.popAt
-        let (buffer, out, frames) = makeBuffer(seconds: popTime + 0.45)
-
+    /// Four bells (E6, G#6, B6, E7) spread over the flight, up to the moment the cloud pops.
+    /// A bell: the fundamental and an inharmonic partial (×2.76) with exponential decay.
+    private func bells(flight: Double) -> [Float] {
+        let span = flight * Overlay.popAt
+        let length = Int(0.35 * rate)
         let notes: [Double] = [1318.5, 1661.2, 1975.5, 2637.0]
+        var out = [Float](repeating: 0, count: Int(span * rate) + length)
         for (n, f) in notes.enumerated() {
-            let start = Int(popTime * Double(n) / Double(notes.count) * rate)
-            let length = Int(0.35 * rate)
-            for i in 0..<length where start + i < frames {
+            let start = Int(span * Double(n) / Double(notes.count) * rate)
+            for i in 0..<length where start + i < out.count {
                 let t = Double(i) / rate
                 let env = exp(-t * 11) * min(t / 0.002, 1)   // 2 ms attack, no click
                 let v = 0.6 * sin(2 * .pi * f * t) + 0.25 * sin(2 * .pi * f * 2.76 * t) * exp(-t * 20)
                 out[start + i] += Float(0.16 * env * v)
             }
         }
+        return out
+    }
 
-        let popStart = Int(popTime * rate)
-        let popLength = Int(0.07 * rate)
+    /// "Pop": a short tone falling from about 900 to 250 Hz.
+    private func pop() -> [Float] {
+        var out = [Float](repeating: 0, count: Int(0.07 * rate))
         var phase = 0.0
-        for i in 0..<popLength where popStart + i < frames {
+        for i in 0..<out.count {
             let t = Double(i) / rate
             let f = 250 + 650 * exp(-t * 60)
             phase += 2 * .pi * f / rate
             let env = exp(-t * 55) * min(t / 0.001, 1)
-            out[popStart + i] += Float(0.35 * env * sin(phase))
+            out[i] = Float(0.35 * env * sin(phase))
         }
-        return buffer
+        return out
     }
 }
 
@@ -475,7 +492,9 @@ final class Overlay {
         if let v = o["color"] as? String, let c = parseColor(v) { config.color = c }
         if let v = o["width"] as? Double { config.width = CGFloat(min(max(v, 0.5), 40)) }
         if let v = o["landing"] as? String { config.landing = v }
-        if let v = o["sound"] as? String { config.sound = v; if v != "none" { sound.prepare() } }
+        if let v = o["flight_sound"] as? String { config.flightSound = v }
+        if let v = o["landing_sound"] as? String { config.landingSound = v }
+        if config.flightSound != "none" || config.landingSound != "none" { sound.prepare() }
         if let v = o["opacity"] as? Double { config.opacity = Float(min(max(v, 0.05), 1)) }
         if let v = o["draw_ms"] as? Double { config.draw = max(v, 20) / 1000 }
         if let v = o["vanish_ms"] as? Double { config.vanish = max(v, 20) / 1000 }
@@ -533,9 +552,10 @@ final class Overlay {
             moved += 1
         }
         // one sound per jump; with several cursors it repeats going up (up to 4 voices)
-        if config.sound != "none" && moved > 0 {
+        if moved > 0 {
             let flight = config.kind == "rainbow" ? Overlay.rainbowFlight : config.draw
-            sound.play(config.sound, flight: flight, voices: moved)
+            sound.play(flightSound: config.flightSound, landingSound: config.landingSound,
+                       flight: flight, voices: moved)
         }
     }
 

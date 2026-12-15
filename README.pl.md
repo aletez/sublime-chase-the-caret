@@ -72,7 +72,8 @@ więc nawet gruba linia nie wystaje poza kursor.
 | `ending` | tylko linia: `"thin"` (cienieje do zera) albo `"fade"` (gaśnie); w obu przypadkach skraca się od tyłu |
 | `arc` | `"low"` albo `"high"` |
 | `landing` | `"cloud"` albo `"none"` |
-| `sound` | `"cartoon"`, `"saber"`, `"chimes"` albo `"none"` |
+| `flight_sound` | w locie: `"whistle"` (gwizdek ślizgowy), `"bells"` (dzwoneczki), `"saber"` (miecz energetyczny) albo `"none"` |
+| `landing_sound` | przy lądowaniu: `"boing"`, `"pop"` (z chmurką) albo `"none"` |
 
 Styl bez niektórych kluczy dostaje wartości domyślne swojego rodzaju. Przykład do ustawień
 użytkownika:
@@ -88,7 +89,8 @@ użytkownika:
 			"width": 8,
 			"opacity": 0.5,
 			"landing": "none",
-			"sound": "none",
+			"flight_sound": "none",
+			"landing_sound": "none",
 		},
 	],
 }

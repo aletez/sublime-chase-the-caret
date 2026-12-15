@@ -114,10 +114,12 @@ def stop_helper():
 STYLE_DEFAULTS = {
     "line": {
         "color": "#5ac8fa", "width": 3, "opacity": 0.4, "draw_ms": 140, "vanish_ms": 130,
-        "ending": "thin", "arc": "low", "landing": "none", "sound": "none",
+        "ending": "thin", "arc": "low", "landing": "none",
+        "flight_sound": "none", "landing_sound": "none",
     },
     "rainbow": {
-        "opacity": 0.4, "vanish_ms": 260, "arc": "low", "landing": "cloud", "sound": "none",
+        "opacity": 0.4, "vanish_ms": 260, "arc": "low", "landing": "cloud",
+        "flight_sound": "none", "landing_sound": "none",
     },
 }
 
@@ -165,7 +167,8 @@ def send_config():
         "kind": st["kind"],
         "color": st.get("color", "#5ac8fa"),
         "width": float(st.get("width", 3)) * _ui_scale,
-        "sound": str(st["sound"]),
+        "flight_sound": str(st["flight_sound"]),
+        "landing_sound": str(st["landing_sound"]),
         "landing": str(st["landing"]),
         "opacity": float(st["opacity"]),
         "draw_ms": float(st.get("draw_ms", 140)),
@@ -382,6 +385,12 @@ class ChaseTheCaretRebuildCommand(sublime_plugin.ApplicationCommand):
         return not _building
 
     def _build(self):
+        try:   # which code is being built, for checking that the right branch is checked out
+            head = subprocess.run(["git", "-C", PKG_DIR, "log", "-1", "--format=%D: %h %s"],
+                                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            log("building from " + head.stdout.decode("utf-8", "replace").strip())
+        except OSError:
+            pass
         try:
             result = subprocess.run(["/bin/sh", BUILD_SCRIPT], stdout=subprocess.PIPE,
                                     stderr=subprocess.STDOUT)

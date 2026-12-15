@@ -17,14 +17,15 @@
 	//   "vanish_ms"         time to disappear after the flight
 	//   "ending"            line only: how the line vanishes while it shortens from its tail,
 	//                       "thin" (thins to nothing) or "fade" (fades out)
-	// Both ends of every line and rainbow are cut along the caret, so even a thick line never
-	// sticks out past the cursor.
 	//   "arc"               "low" or "high"
 	//   "landing"           effect where the cursor lands: "cloud" (a pixel-art cloud half a line
 	//                       below the cursor, behind the rainbow) or "none"
-	//   "sound"             "cartoon" (slide whistle and a boing), "saber" (a humming energy
-	//                       sword swing), "chimes" (bells and a pop) or "none"
+	//   "flight_sound"      during the flight: "whistle" (a slide whistle going up), "bells",
+	//                       "saber" (a humming energy sword swing) or "none"
+	//   "landing_sound"     on landing: "boing" (a springy jaw harp), "pop" (with the cloud) or "none"
 	// A style without some keys gets the defaults of its kind.
+	// Both ends of every line and rainbow are cut along the caret, so even a thick line never
+	// sticks out past the cursor.
 	"styles": [
 		{
 			"name": "Line",
@@ -40,7 +41,8 @@
 			"ending": "thin",
 			"arc": "low",
 			"landing": "none",
-			"sound": "cartoon",
+			"flight_sound": "whistle",
+			"landing_sound": "boing",
 		},
 		{
 			"name": "Arc",
@@ -54,7 +56,8 @@
 			"ending": "fade",
 			"arc": "high",
 			"landing": "none",
-			"sound": "saber",
+			"flight_sound": "saber",
+			"landing_sound": "none",
 		},
 		{
 			"name": "Rainbow",
@@ -64,7 +67,8 @@
 			"vanish_ms": 260,
 			"arc": "low",
 			"landing": "cloud",
-			"sound": "chimes",
+			"flight_sound": "bells",
+			"landing_sound": "pop",
 		},
 	],
 
