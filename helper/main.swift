@@ -23,13 +23,15 @@ func log(_ message: String) {
 /// Animation parameters come from the selected style (the plugin picks it from "styles"/"user_styles"
 /// by name and sends all its fields); the rest are general settings.
 struct Config {
-    var kind = "line"            // animation kind: "line" or "rainbow"
+    var kind = "line"            // animation kind: "line", "streaks" or "rainbow"
     var color = NSColor(srgbRed: 0.35, green: 0.78, blue: 0.98, alpha: 1)
     var width: CGFloat = 3       // line width in screen points (the plugin applies ui_scale)
     var flightSound = "none"     // "whistle", "bells", "saber" or "none"
     var landingSound = "none"    // "boing", "pop" or "none"
     var landing = "none"         // landing effect: "cloud" or "none"
     var opacity: Float = 0.4
+    var useCaretColor = false    // "color": "caret": the caret color of the current color scheme
+    var cloudVanish: Double = 0.7   // the cloud's own (slow) fading after the landing
     var draw: Double = 0.14      // flight from the old position to the new one ("draw_ms")
     var vanish: Double = 0.13    // vanishing after the flight
     var fadeOut = false          // the line fades out; otherwise it thins to nothing ("ending")
@@ -333,6 +335,12 @@ final class Overlay {
     var calibration = Calibration()
     let sound = StyleSound()
     var lineHeight: CGFloat = 20   // text line height in points, from the plugin
+    var caretColor: NSColor? = nil // caret color of the view's color scheme, from the plugin
+
+    /// The line color: the style color, or the caret color for "color": "caret".
+    var lineColor: CGColor {
+        (config.useCaretColor ? caretColor ?? config.color : config.color).cgColor
+    }
     let panel: NSPanel
     let root = CALayer()
     let crossLayer = CAShapeLayer()
@@ -464,6 +472,7 @@ final class Overlay {
             }
             let em = CGFloat(obj["em"] as? Double ?? 8)
             if let lh = obj["line_h"] as? Double, lh > 0 { lineHeight = CGFloat(lh) }
+            if let v = obj["caret_color"] as? String, let c = parseColor(v) { caretColor = c }
             let scroll = obj["scroll"] as? Bool ?? false
             cursors(view: obj["view"] as? Int ?? 0, points: points, em: em, animate: !scroll)
         case "show":
@@ -490,7 +499,11 @@ final class Overlay {
 
     func applyConfig(_ o: [String: Any]) {
         if let v = o["kind"] as? String { config.kind = v }
-        if let v = o["color"] as? String, let c = parseColor(v) { config.color = c }
+        if let v = o["color"] as? String {
+            config.useCaretColor = (v == "caret")
+            if let c = parseColor(v) { config.color = c }
+        }
+        if let v = o["cloud_vanish_ms"] as? Double { config.cloudVanish = max(v, 20) / 1000 }
         if let v = o["width"] as? Double { config.width = CGFloat(min(max(v, 0.5), 40)) }
         if let v = o["landing"] as? String { config.landing = v }
         if let v = o["flight_sound"] as? String { config.flightSound = v }
@@ -608,6 +621,14 @@ final class Overlay {
         return pts
     }
 
+    /// A straight line from a to b, as points (so that caretCut sees its direction at both ends).
+    func straightPoints(from a: CGPoint, to b: CGPoint, samples: Int = 8) -> [CGPoint] {
+        (0...samples).map { i in
+            let t = CGFloat(i) / CGFloat(samples)
+            return CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t)
+        }
+    }
+
     func pathThrough(_ pts: [CGPoint]) -> CGPath {
         let path = CGMutablePath()
         path.addLines(between: pts)
@@ -641,10 +662,17 @@ final class Overlay {
     func line(from a: CGPoint, to b: CGPoint, many: Bool) {
         var width = config.width
         if many { width = max(width * 0.7, 1) }
-        let pts = arcPoints(from: a, to: b, bulge: bulge(from: a, to: b))
-        let cut = caretCut(pts, width: width)
-        let layer = strokeLayer(pathThrough(cut.extend(pts)), color: config.color.cgColor, width: width)
-        layer.mask = cut.mask
+        // "streaks": two straight lines from the top and the bottom end of the caret;
+        // otherwise one line along an arc between the caret centres
+        let paths: [[CGPoint]]
+        if config.kind == "streaks" {
+            let h = lineHeight * 0.45   // half the caret height (layer coordinates: y up)
+            paths = [-h, h].map { dy in
+                straightPoints(from: CGPoint(x: a.x, y: a.y + dy), to: CGPoint(x: b.x, y: b.y + dy))
+            }
+        } else {
+            paths = [arcPoints(from: a, to: b, bulge: bulge(from: a, to: b))]
+        }
         let draw = config.draw, vanish = config.vanish, total = draw + vanish
 
         let grow = CABasicAnimation(keyPath: "strokeEnd")
@@ -687,8 +715,13 @@ final class Overlay {
         group.animations = animations
         alpha.duration = total
         group.duration = total
-        layer.add(group, forKey: "line")
-        addTemporary(layer, lifetime: total)
+        for pts in paths {
+            let cut = caretCut(pts, width: width)
+            let layer = strokeLayer(pathThrough(cut.extend(pts)), color: lineColor, width: width)
+            layer.mask = cut.mask
+            layer.add(group, forKey: "line")
+            addTemporary(layer, lifetime: total)
+        }
         land(at: b, draw: draw, vanish: vanish)
     }
 
@@ -786,7 +819,7 @@ final class Overlay {
 
     /// The landing effect of the selected style (the "landing" setting: "cloud" or "none").
     func land(at b: CGPoint, draw: Double, vanish: Double) {
-        if config.landing == "cloud" { cloud(at: b, draw: draw, fade: vanish) }
+        if config.landing == "cloud" { cloud(at: b, draw: draw) }
     }
 
     /// Opacity: full (per the settings) while drawing and a moment after, then to zero.
@@ -835,10 +868,10 @@ final class Overlay {
                        provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
     }()
 
-    /// The cloud appears when the rainbow reaches the new position (the moment of the "pop")
-    /// and fades together with the rainbow. It sits half a line below the cursor and behind
-    /// the rainbow.
-    func cloud(at p: CGPoint, draw: Double, fade: Double) {
+    /// The cloud appears when the rainbow reaches the new position (the moment of the "pop"),
+    /// stays a moment after the landing and then fades slowly, on its own time
+    /// ("cloud_vanish_ms"). It sits half a line below the cursor and behind the rainbow.
+    func cloud(at p: CGPoint, draw: Double) {
         guard let image = Overlay.cloudImage else { return }
         let px = max((lineHeight / 8).rounded(), 2)   // one cloud pixel in points
         let size = CGSize(width: CGFloat(image.width) * px, height: CGFloat(image.height) * px)
@@ -850,7 +883,8 @@ final class Overlay {
         layer.magnificationFilter = .nearest   // sharp pixels
         layer.zPosition = -1                   // behind the rainbow
         layer.opacity = 0
-        let start = draw * Overlay.popAt, life = draw + fade - start
+        let start = draw * Overlay.popAt
+        let hold = draw - start + 0.08, life = hold + config.cloudVanish
         let pop = CAKeyframeAnimation(keyPath: "transform.scale")
         pop.values = [0.4, 1.15, 1]
         pop.keyTimes = [0, 0.6, 1]
@@ -859,7 +893,7 @@ final class Overlay {
         // semi-transparent, so the text shows through (it sits behind the rainbow)
         let top: Float = 0.6
         alpha.values = [top, top, 0]
-        alpha.keyTimes = [0, 0.55, 1]
+        alpha.keyTimes = [0, NSNumber(value: hold / life), 1]
         let group = CAAnimationGroup()
         group.animations = [pop, alpha]
         group.duration = life
@@ -887,7 +921,7 @@ final class Overlay {
         path.addLine(to: CGPoint(x: root.bounds.width, y: p.y))
         path.move(to: CGPoint(x: p.x, y: 0))
         path.addLine(to: CGPoint(x: p.x, y: root.bounds.height))
-        crossLayer.strokeColor = config.color.cgColor
+        crossLayer.strokeColor = lineColor
         crossLayer.path = path
     }
 }

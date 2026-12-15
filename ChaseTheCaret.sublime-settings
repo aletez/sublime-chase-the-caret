@@ -8,17 +8,20 @@
 	// Keys of a style:
 	//   "name"              shown in Choose Style
 	//   "description"       optional, shown under the name
-	//   "kind"              "line" or "rainbow"
-	//   "color"             line only: #rrggbb or #rrggbbaa
+	//   "kind"              "line" (one line along an arc), "streaks" (two straight lines from
+	//                       the top and the bottom end of the caret) or "rainbow"
+	//   "color"             lines only: #rrggbb, #rrggbbaa or "caret" (the caret color of the
+	//                       current color scheme)
 	//   "width"             width in points (rainbow: of all six bands together)
 	//   "opacity"           from 0.05 (barely visible) to 1 (solid)
 	//   "draw_ms"           flight from the old cursor position to the new one (sounds follow it)
 	//   "vanish_ms"         time to disappear after the flight
-	//   "ending"            line only: how the line vanishes while it shortens from its tail,
+	//   "ending"            lines only: how the line vanishes while it shortens from its tail,
 	//                       "thin" (thins to nothing) or "fade" (fades out)
-	//   "arc"               "low" or "high"
+	//   "arc"               "low" or "high" (streaks always fly straight)
 	//   "landing"           effect where the cursor lands: "cloud" (a pixel-art cloud half a line
 	//                       below the cursor, behind the rainbow) or "none"
+	//   "cloud_vanish_ms"   the cloud's own, slower fading after the landing
 	//   "flight_sound"      during the flight: "whistle" (a slide whistle going up), "bells",
 	//                       "saber" (a humming energy sword swing) or "none"
 	//   "landing_sound"     on landing: "boing" (a springy jaw harp), "pop" (with the cloud) or "none"
@@ -36,6 +39,7 @@
 			"vanish_ms": 130,
 			"arc": "low",
 			"landing": "cloud",
+			"cloud_vanish_ms": 700,
 			"flight_sound": "bells",
 			"landing_sound": "pop",
 		},
@@ -110,6 +114,20 @@
 			"vanish_ms": 320,
 			"ending": "fade",
 			"arc": "low",
+			"landing": "none",
+			"flight_sound": "none",
+			"landing_sound": "none",
+		},
+		{
+			"name": "Warp Speed",
+			"description": "jumping to light speed: two thin streaks in the caret color, like stars stretched out by the jump",
+			"kind": "streaks",
+			"color": "caret",
+			"width": 1.5,
+			"opacity": 0.8,
+			"draw_ms": 50,
+			"vanish_ms": 120,
+			"ending": "thin",
 			"landing": "none",
 			"flight_sound": "none",
 			"landing_sound": "none",

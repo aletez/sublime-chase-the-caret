@@ -56,6 +56,7 @@ A style has a name. The `style` setting selects one by name. Built-in styles are
 | Golden Thread | Ariadne's thread: a thin (5 pt) golden line to follow through the labyrinth of code; fades out | none | none |
 | Rabbit Hop | the White Rabbit's hop: a quick, high, broad (20 pt) pink bound to where the caret ran off to | none | none |
 | Firefly | a firefly at dusk: a thin (3 pt) green glow that lingers a moment, then fades | none | none |
+| Warp Speed | jumping to light speed: two thin (1.5 pt) straight streaks in the caret color from the top and the bottom of the caret, like stars stretched out by the jump | none | none |
 
 Both ends of every line and rainbow are cut along the caret (vertically, as if the caret
 sliced them), so even a thick line never sticks out past the cursor.
@@ -66,14 +67,15 @@ sliced them), so even a thick line never sticks out past the cursor.
 |---|---|
 | `name` | shown in Choose Style |
 | `description` | optional, shown under the name |
-| `kind` | `"line"` or `"rainbow"` |
-| `color` | line only: `#rrggbb` or `#rrggbbaa` |
+| `kind` | `"line"` (one line along an arc), `"streaks"` (two straight lines from the top and the bottom end of the caret) or `"rainbow"` |
+| `color` | lines only: `#rrggbb`, `#rrggbbaa` or `"caret"` (the caret color of the current color scheme) |
 | `width` | width in points (rainbow: of all six bands together) |
 | `opacity` | from 0.05 (barely visible) to 1 (solid) |
 | `draw_ms` | flight time to the new position; the sounds follow it |
 | `vanish_ms` | time to disappear after the flight |
-| `ending` | line only: `"thin"` (thins to nothing) or `"fade"` (fades out); either way the line shortens from its tail |
-| `arc` | `"low"` or `"high"` |
+| `cloud_vanish_ms` | the cloud's own, slower fading after the landing |
+| `ending` | lines only: `"thin"` (thins to nothing) or `"fade"` (fades out); either way the line shortens from its tail |
+| `arc` | `"low"` or `"high"` (streaks always fly straight) |
 | `landing` | `"cloud"` or `"none"` |
 | `flight_sound` | during the flight: `"whistle"`, `"bells"`, `"saber"` or `"none"` |
 | `landing_sound` | on landing: `"boing"`, `"pop"` or `"none"` |

@@ -114,12 +114,17 @@ def stop_helper():
 STYLE_DEFAULTS = {
     "line": {
         "color": "#5ac8fa", "width": 3, "opacity": 0.4, "draw_ms": 40, "vanish_ms": 130,
-        "ending": "thin", "arc": "low", "landing": "none",
+        "ending": "thin", "arc": "low", "landing": "none", "cloud_vanish_ms": 700,
+        "flight_sound": "none", "landing_sound": "none",
+    },
+    "streaks": {
+        "color": "caret", "width": 1.5, "opacity": 0.8, "draw_ms": 50, "vanish_ms": 120,
+        "ending": "thin", "arc": "low", "landing": "none", "cloud_vanish_ms": 700,
         "flight_sound": "none", "landing_sound": "none",
     },
     "rainbow": {
         "width": 12, "opacity": 0.4, "draw_ms": 40, "vanish_ms": 130, "arc": "low",
-        "landing": "cloud",
+        "landing": "cloud", "cloud_vanish_ms": 700,
         "flight_sound": "none", "landing_sound": "none",
     },
 }
@@ -174,6 +179,7 @@ def send_config():
         "opacity": float(st["opacity"]),
         "draw_ms": float(st["draw_ms"]),
         "vanish_ms": float(st["vanish_ms"]),
+        "cloud_vanish_ms": float(st["cloud_vanish_ms"]),
         "ending": str(st.get("ending", "thin")),
         "arc": str(st["arc"]),
         "min_distance_em": float(s.get("min_distance_em", 2.5)),
@@ -266,9 +272,18 @@ def push(view):
         "view": view.id(),
         "em": view.em_width() * _ui_scale,
         "line_h": view.line_height() * _ui_scale,
+        "caret_color": caret_color(view),
         "cursors": points,
         "scroll": not selection_changed,
     })
+
+
+def caret_color(view):
+    """The caret color of the view's color scheme (#rrggbb or #rrggbbaa), for "color": "caret"."""
+    try:
+        return view.style().get("caret")
+    except Exception:
+        return None
 
 
 def is_scroll_command(name):

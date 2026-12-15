@@ -56,6 +56,7 @@ w **Choose Style**. Styl użytkownika o nazwie wbudowanego zastępuje go.
 | Golden Thread | nić Ariadny: cienka (5 pt) złota nić, za którą idziesz przez labirynt kodu; gaśnie | brak | brak |
 | Rabbit Hop | skok Białego Królika: szybki, wysoki, szeroki (20 pt) różowy sus tam, dokąd uciekł kursor | brak | brak |
 | Firefly | świetlik o zmierzchu: cienka (3 pt) zielona poświata, która chwilę się utrzymuje, a potem gaśnie | brak | brak |
+| Warp Speed | skok w nadświetlną: dwie cienkie (1.5 pt) proste smugi w kolorze karetki, z jej górnego i dolnego końca, jak gwiazdy rozciągnięte przez skok | brak | brak |
 
 Oba końce każdej linii i tęczy są ucięte wzdłuż kursora (pionowo, jakby kursor je przeciął),
 więc nawet gruba linia nie wystaje poza kursor.
@@ -66,14 +67,15 @@ więc nawet gruba linia nie wystaje poza kursor.
 |---|---|
 | `name` | nazwa widoczna w Choose Style |
 | `description` | opcjonalny opis pod nazwą |
-| `kind` | `"line"` albo `"rainbow"` |
-| `color` | tylko linia: `#rrggbb` albo `#rrggbbaa` |
+| `kind` | `"line"` (jedna linia po łuku), `"streaks"` (dwie proste linie z górnego i dolnego końca karetki) albo `"rainbow"` |
+| `color` | tylko linie: `#rrggbb`, `#rrggbbaa` albo `"caret"` (kolor karetki z bieżącego schematu kolorów) |
 | `width` | grubość w punktach (tęcza: wszystkich sześciu pasm razem) |
 | `opacity` | od 0.05 (prawie niewidoczne) do 1 (pełne) |
 | `draw_ms` | czas lotu do nowego miejsca; dźwięki się do niego dopasowują |
 | `vanish_ms` | czas znikania po locie |
-| `ending` | tylko linia: `"thin"` (cienieje do zera) albo `"fade"` (gaśnie); w obu przypadkach skraca się od tyłu |
-| `arc` | `"low"` albo `"high"` |
+| `cloud_vanish_ms` | własny, wolniejszy czas znikania chmurki po lądowaniu |
+| `ending` | tylko linie: `"thin"` (cienieje do zera) albo `"fade"` (gaśnie); w obu przypadkach skraca się od tyłu |
+| `arc` | `"low"` albo `"high"` (smugi lecą zawsze prosto) |
 | `landing` | `"cloud"` albo `"none"` |
 | `flight_sound` | w locie: `"whistle"` (gwizdek ślizgowy), `"bells"` (dzwoneczki), `"saber"` (miecz energetyczny) albo `"none"` |
 | `landing_sound` | przy lądowaniu: `"boing"`, `"pop"` (z chmurką) albo `"none"` |
