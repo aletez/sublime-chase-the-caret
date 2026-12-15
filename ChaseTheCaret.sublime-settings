@@ -26,8 +26,7 @@
 	//   "arc"               "low" or "high" (streaks always fly straight)
 	//   "target"            a small pixel-art figure where the cursor lands, half a line below
 	//                       it and behind the line: "cloud", "rabbit" (the White Rabbit),
-	//                       "dust" (a puff of dust), "sparkles" (magic dust), "teacup"
-	//                       (the Mad Hatter's) or "none"
+	//                       "dust" (a puff of dust), "sparkles" (magic dust) or "none"
 	//   "target_vanish_ms"  the target's own, slower fading after the landing
 	//   "flight_sound"      during the flight: "whistle" (a slide whistle going up), "bells",
 	//                       "saber" (a humming energy sword swing) or "none"
@@ -61,7 +60,7 @@
 			"vanish_ms": 130,
 			"ending": "thin",
 			"arc": "low",
-			"target": "dust",
+			"target": "none",
 			"flight_sound": "none",
 			"target_sound": "none",
 		},
@@ -76,8 +75,8 @@
 			"vanish_ms": 130,
 			"ending": "thin",
 			"arc": "low",
-			"target": "teacup",
-			"flight_sound": "none",
+			"target": "none",
+			"flight_sound": "saber",
 			"target_sound": "none",
 		},
 		{
@@ -107,8 +106,8 @@
 			"ending": "thin",
 			"arc": "high",
 			"target": "rabbit",
-			"flight_sound": "none",
-			"target_sound": "none",
+			"flight_sound": "whistle",
+			"target_sound": "boing",
 		},
 		{
 			"name": "Firefly",
@@ -135,7 +134,7 @@
 			"draw_ms": 50,
 			"vanish_ms": 120,
 			"ending": "thin",
-			"target": "none",
+			"target": "dust",
 			"flight_sound": "none",
 			"target_sound": "none",
 		},

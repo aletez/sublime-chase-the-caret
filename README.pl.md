@@ -53,12 +53,12 @@ w **Choose Style**. Styl użytkownika o nazwie wbudowanego zastępuje go.
 | Styl | Animacja | Cel (target) | Dźwięk |
 |---|---|---|---|
 | Rainbow | szybka tęcza szerokości 20 pt z sześciu pasm stałej szerokości | chmurka | dzwoneczki i „pyk” |
-| White Trace | szerokie (20 pt), półprzezroczyste białe pociągnięcie, jak palec kreślący drogę na zaparowanej szybie | kłąb kurzu | brak |
-| Blue Mark | szerokie (20 pt), półprzezroczyste niebieskie pociągnięcie zakreślacza, które zaznacza drogę kursora | filiżanka | brak |
+| White Trace | szerokie (20 pt), półprzezroczyste białe pociągnięcie, jak palec kreślący drogę na zaparowanej szybie | brak | brak |
+| Blue Mark | szerokie (20 pt), półprzezroczyste niebieskie pociągnięcie zakreślacza, które zaznacza drogę kursora | brak | machnięcie energetycznym mieczem |
 | Golden Thread | nić Ariadny: cienka (5 pt) złota nić, za którą idziesz przez labirynt kodu; gaśnie | magiczny pyłek | brak |
-| Rabbit Hop | skok Białego Królika: szybki, wysoki, szeroki (20 pt) różowy sus tam, dokąd uciekł kursor | Biały Królik | brak |
+| Rabbit Hop | skok Białego Królika: szybki, wysoki, szeroki (20 pt) różowy sus tam, dokąd uciekł kursor | Biały Królik | gwizdek ślizgowy i „boing” |
 | Firefly | świetlik o zmierzchu: cienka (3 pt) zielona poświata, która chwilę się utrzymuje, a potem gaśnie | brak | brak |
-| Warp Speed | skok w nadświetlną: dwie cienkie (1.5 pt) proste smugi w kolorze karetki, z jej górnego i dolnego końca, jak gwiazdy rozciągnięte przez skok | brak | brak |
+| Warp Speed | skok w nadświetlną: dwie cienkie (1.5 pt) proste smugi w kolorze karetki, z jej górnego i dolnego końca, jak gwiazdy rozciągnięte przez skok | kłąb kurzu | brak |
 
 Oba końce każdej linii i tęczy są ucięte wzdłuż kursora (pionowo, jakby kursor je przeciął),
 więc nawet gruba linia nie wystaje poza kursor.
@@ -78,7 +78,7 @@ więc nawet gruba linia nie wystaje poza kursor.
 | `target_vanish_ms` | własny, wolniejszy czas znikania celu po lądowaniu |
 | `ending` | tylko linie: `"thin"` (cienieje do zera) albo `"fade"` (gaśnie); w obu przypadkach skraca się od tyłu |
 | `arc` | `"low"` albo `"high"` (smugi lecą zawsze prosto) |
-| `target` | mała pikselowa figurka w miejscu lądowania, pół wiersza pod kursorem i za linią: `"cloud"` (chmurka), `"rabbit"` (Biały Królik), `"dust"` (kłąb kurzu), `"sparkles"` (magiczny pyłek), `"teacup"` (filiżanka Szalonego Kapelusznika) albo `"none"` |
+| `target` | mała pikselowa figurka w miejscu lądowania, pół wiersza pod kursorem i za linią: `"cloud"` (chmurka), `"rabbit"` (Biały Królik), `"dust"` (kłąb kurzu), `"sparkles"` (magiczny pyłek) albo `"none"` |
 | `flight_sound` | w locie: `"whistle"` (gwizdek ślizgowy), `"bells"` (dzwoneczki), `"saber"` (miecz energetyczny) albo `"none"` |
 | `target_sound` | przy lądowaniu: `"boing"`, `"pop"` (z celem) albo `"none"` |
 

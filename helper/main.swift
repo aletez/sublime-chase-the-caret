@@ -28,7 +28,7 @@ struct Config {
     var width: CGFloat = 3       // line width in screen points (the plugin applies ui_scale)
     var flightSound = "none"     // "whistle", "bells", "saber" or "none"
     var targetSound = "none"    // "boing", "pop" or "none"
-    var target = "none"         // "cloud", "rabbit", "dust", "sparkles", "teacup" or "none"
+    var target = "none"         // "cloud", "rabbit", "dust", "sparkles" or "none"
     var opacity: Float = 0.4
     var useCaretColor = false    // "color": "caret": the caret color of the current color scheme
     var targetVanish: Double = 0.7   // the target's own (slow) fading after the landing
@@ -885,18 +885,6 @@ final class Overlay {
             ".LWL.........",
             "..L.....p....",
         ],
-        // the Mad Hatter's teacup, with a face and a wisp of steam
-        "teacup": [
-            "....s..s......",
-            ".....s..s.....",
-            "..XXXXXXXXX...",
-            "..XWWWWWWWXXX.",
-            "..XWEWWWEWX.X.",
-            "..XPWWWWWPXXX.",
-            "...XWWWWWX....",
-            ".XSSSSSSSSSSX.",
-            "..XXXXXXXXXX..",
-        ],
     ]
 
     static let targetPalette: [Character: (UInt8, UInt8, UInt8)] = [
@@ -911,7 +899,6 @@ final class Overlay {
         "Y": (0xff, 0xd3, 0x4d),   // golden sparkle
         "L": (0xc9, 0xa7, 0xff),   // lilac sparkle
         "p": (0xff, 0x9e, 0xc4),   // pink speck
-        "s": (0xc8, 0xd6, 0xea),   // steam
     ]
 
     static let targetImages: [String: CGImage?] =

@@ -53,12 +53,12 @@ A style has a name. The `style` setting selects one by name. Built-in styles are
 | Style | Animation | Target | Sound |
 |---|---|---|---|
 | Rainbow | a quick rainbow, 20 pt wide, of six constant-width bands | cloud | bells and a pop |
-| White Trace | a broad (20 pt), translucent white swipe, like a finger tracing the way on a fogged window | puff of dust | none |
-| Blue Mark | a broad (20 pt), translucent blue highlighter stroke that marks where the caret went | teacup | none |
+| White Trace | a broad (20 pt), translucent white swipe, like a finger tracing the way on a fogged window | none | none |
+| Blue Mark | a broad (20 pt), translucent blue highlighter stroke that marks where the caret went | none | energy sword swing |
 | Golden Thread | Ariadne's thread: a thin (5 pt) golden line to follow through the labyrinth of code; fades out | magic dust (sparkles) | none |
-| Rabbit Hop | the White Rabbit's hop: a quick, high, broad (20 pt) pink bound to where the caret ran off to | White Rabbit | none |
+| Rabbit Hop | the White Rabbit's hop: a quick, high, broad (20 pt) pink bound to where the caret ran off to | White Rabbit | slide whistle and a boing |
 | Firefly | a firefly at dusk: a thin (3 pt) green glow that lingers a moment, then fades | none | none |
-| Warp Speed | jumping to light speed: two thin (1.5 pt) straight streaks in the caret color from the top and the bottom of the caret, like stars stretched out by the jump | none | none |
+| Warp Speed | jumping to light speed: two thin (1.5 pt) straight streaks in the caret color from the top and the bottom of the caret, like stars stretched out by the jump | puff of dust | none |
 
 Both ends of every line and rainbow are cut along the caret (vertically, as if the caret
 sliced them), so even a thick line never sticks out past the cursor.
@@ -78,7 +78,7 @@ sliced them), so even a thick line never sticks out past the cursor.
 | `target_vanish_ms` | the target's own, slower fading after the landing |
 | `ending` | lines only: `"thin"` (thins to nothing) or `"fade"` (fades out); either way the line shortens from its tail |
 | `arc` | `"low"` or `"high"` (streaks always fly straight) |
-| `target` | a small pixel-art figure where the cursor lands, half a line below it and behind the line: `"cloud"`, `"rabbit"` (the White Rabbit), `"dust"` (a puff of dust), `"sparkles"` (magic dust), `"teacup"` (the Mad Hatter's) or `"none"` |
+| `target` | a small pixel-art figure where the cursor lands, half a line below it and behind the line: `"cloud"`, `"rabbit"` (the White Rabbit), `"dust"` (a puff of dust), `"sparkles"` (magic dust) or `"none"` |
 | `flight_sound` | during the flight: `"whistle"`, `"bells"`, `"saber"` or `"none"` |
 | `target_sound` | on landing: `"boing"`, `"pop"` or `"none"` |
 
