@@ -255,25 +255,27 @@ final class StyleSound {
         return out
     }
 
-    /// A short springy "boing": a jaw harp with a wide, quickly fading vibrato (about 0.35 s),
-    /// slightly overdriven, with a short "plum" thud at the start.
+    /// A sweet, high, bunny-like "boing": a soft toy-spring tone around 620 Hz that bounces up
+    /// a little, with a quick vibrato that slows and fades (about 0.3 s) and a tiny "tup" of
+    /// a paw at the start.
     private func boing() -> [Float] {
-        let length = 0.35
+        let length = 0.3
         var out = [Float](repeating: 0, count: Int(length * rate))
-        var phase = 0.0, thud = 0.0
+        var phase = 0.0, tup = 0.0
         for i in 0..<out.count {
             let t = Double(i) / rate
-            // the vibrato slows (from 11 to about 7 Hz) and weakens, the pitch rises a little: "boyoyoying"
-            let wobbleRate = 9 + 5 * exp(-t * 6)
-            let depth = 0.45 * exp(-t * 5)
-            let f = (190 + 40 * t) * (1 + depth * sin(2 * .pi * wobbleRate * t))
+            // the vibrato slows (from about 17 to 11 Hz) and weakens; the pitch hops up and settles
+            let wobbleRate = 11 + 6 * exp(-t * 8)
+            let depth = 0.22 * exp(-t * 7)
+            let hop = 1 + 0.25 * exp(-t * 25) * (1 - exp(-t * 200))   // a quick little upward hop
+            let f = 620 * hop * (1 + 0.08 * t) * (1 + depth * sin(2 * .pi * wobbleRate * t))
             phase += 2 * .pi * f / rate
-            let raw = sin(phase) + 0.5 * sin(2 * phase) + 0.25 * sin(3 * phase)
-            let twang = tanh(2.2 * raw)                       // jaw harp twang
-            let env = exp(-t * 7) * min(t / 0.004, 1) * min((length - t) / 0.03, 1)
-            thud += 2 * .pi * (90 + 160 * exp(-t * 40)) / rate
-            let plum = sin(thud) * exp(-t * 28)                // a short "plum" at the start
-            out[i] = Float(0.2 * env * twang + 0.3 * plum)
+            let raw = sin(phase) + 0.3 * sin(2 * phase) + 0.08 * sin(3 * phase)
+            let tone = tanh(1.1 * raw)                         // soft, round timbre
+            let env = exp(-t * 9) * min(t / 0.003, 1) * min((length - t) / 0.03, 1)
+            tup += 2 * .pi * (260 + 340 * exp(-t * 60)) / rate
+            let paw = sin(tup) * exp(-t * 45)                  // a tiny soft "tup"
+            out[i] = Float(0.17 * env * tone + 0.12 * paw)
         }
         return out
     }

@@ -30,7 +30,7 @@
 	//   "target_vanish_ms"  the target's own, slower fading after the landing
 	//   "flight_sound"      during the flight: "whistle" (a slide whistle going up), "bells",
 	//                       "saber" (a humming energy sword swing) or "none"
-	//   "target_sound"      on landing: "boing" (a springy jaw harp), "pop" (with the target) or "none"
+	//   "target_sound"      on landing: "boing" (a sweet, high, bunny-like spring), "pop" (with the target) or "none"
 	// A style without some keys gets the defaults of its kind.
 	// Both ends of every line and rainbow are cut along the caret, so even a thick line never
 	// sticks out past the cursor.
