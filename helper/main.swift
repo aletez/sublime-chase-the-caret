@@ -804,7 +804,7 @@ final class Overlay {
         "..XXWWWWWXWWX.",
         ".XWWWWWWWWWWWX",
         "XWWWWEWWEWWWWX",
-        "XWWWPWWWWPWWSX",
+        "XWWPPWWWWPPWSX",
         "XSWWWWWWWWWSSX",
         ".XSSSSSSSSSSX.",
         "..XXXXXXXXXX..",
@@ -856,8 +856,8 @@ final class Overlay {
         pop.keyTimes = [0, 0.6, 1]
         pop.duration = 0.18
         let alpha = CAKeyframeAnimation(keyPath: "opacity")
-        // the cloud is nearly opaque, because semi-transparent white on text looks dirty
-        let top = max(config.opacity, 0.9)
+        // semi-transparent, so the text shows through (it sits behind the rainbow)
+        let top: Float = 0.6
         alpha.values = [top, top, 0]
         alpha.keyTimes = [0, 0.55, 1]
         let group = CAAnimationGroup()
