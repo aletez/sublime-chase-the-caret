@@ -54,7 +54,7 @@ w **Choose Style**. Styl użytkownika o nazwie wbudowanego zastępuje go.
 |---|---|---|---|
 | Rainbow | szybka tęcza szerokości 20 pt z sześciu pasm stałej szerokości | chmurka | dzwoneczki i „pyk” |
 | White Trace | szerokie (20 pt), półprzezroczyste białe pociągnięcie, jak palec kreślący drogę na zaparowanej szybie | brak | brak |
-| Blue Mark | szerokie (20 pt), półprzezroczyste niebieskie pociągnięcie zakreślacza, które zaznacza drogę kursora | brak | machnięcie energetycznym mieczem |
+| Blue Whoosh | wziuu! szerokie (20 pt), półprzezroczyste niebieskie machnięcie, które przecina powietrze aż do kursora | brak | machnięcie energetycznym mieczem |
 | Golden Thread | nić Ariadny: cienka (5 pt) złota nić, za którą idziesz przez labirynt kodu; gaśnie | magiczny pyłek | brak |
 | Rabbit Hop | skok Białego Królika: szybki, wysoki, szeroki (20 pt) różowy sus tam, dokąd uciekł kursor | Biały Królik | gwizdek ślizgowy i „boing” |
 | Firefly | świetlik o zmierzchu: cienka (3 pt) zielona poświata, która chwilę się utrzymuje, a potem gaśnie | brak | brak |

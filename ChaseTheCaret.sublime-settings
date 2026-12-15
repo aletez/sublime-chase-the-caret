@@ -65,8 +65,8 @@
 			"target_sound": "none",
 		},
 		{
-			"name": "Blue Mark",
-			"description": "a broad, translucent blue highlighter stroke that marks where the caret went",
+			"name": "Blue Whoosh",
+			"description": "whoosh! a broad, translucent blue swing that cuts through the air to the caret",
 			"kind": "line",
 			"color": "#5ac8fa",
 			"width": 20,

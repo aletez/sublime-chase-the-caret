@@ -54,7 +54,7 @@ A style has a name. The `style` setting selects one by name. Built-in styles are
 |---|---|---|---|
 | Rainbow | a quick rainbow, 20 pt wide, of six constant-width bands | cloud | bells and a pop |
 | White Trace | a broad (20 pt), translucent white swipe, like a finger tracing the way on a fogged window | none | none |
-| Blue Mark | a broad (20 pt), translucent blue highlighter stroke that marks where the caret went | none | energy sword swing |
+| Blue Whoosh | whoosh! a broad (20 pt), translucent blue swing that cuts through the air to the caret | none | energy sword swing |
 | Golden Thread | Ariadne's thread: a thin (5 pt) golden line to follow through the labyrinth of code; fades out | magic dust (sparkles) | none |
 | Rabbit Hop | the White Rabbit's hop: a quick, high, broad (20 pt) pink bound to where the caret ran off to | White Rabbit | slide whistle and a boing |
 | Firefly | a firefly at dusk: a thin (3 pt) green glow that lingers a moment, then fades | none | none |
