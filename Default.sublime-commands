@@ -1,6 +1,8 @@
 [
-	{ "caption": "Chase the Caret: Toggle", "command": "chase_the_caret_toggle" },
 	{ "caption": "Chase the Caret: Choose Style", "command": "chase_the_caret_choose_style" },
+	{ "caption": "Chase the Caret: Off", "command": "chase_the_caret_off" },
+	{ "caption": "Chase the Caret: Toggle Target", "command": "chase_the_caret_toggle_target" },
+	{ "caption": "Chase the Caret: Rebuild and Restart", "command": "chase_the_caret_rebuild" },
 	{ "caption": "Chase the Caret: Debug Coordinates", "command": "chase_the_caret_debug" },
 	{
 		"caption": "Preferences: Chase the Caret Settings",

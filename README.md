@@ -27,7 +27,8 @@ the arrow keys are not animated.
    ln -s "$(pwd)" ~/Library/Application\ Support/Sublime\ Text/Packages/ChaseTheCaret
    ```
 
-3. In Sublime, run **Chase the Caret: Toggle** from the Command Palette. The status bar shows
+3. In Sublime, run **Chase the Caret: Choose Style** from the Command Palette and pick a style.
+   The overlay turns on, and from then on starts with Sublime. The status bar shows
    "Caret trail: <style name>" while the overlay is on.
 
 Share the **whole screen**, not just the Sublime window: the overlay is a separate window.
@@ -36,8 +37,10 @@ Share the **whole screen**, not just the Sublime window: the overlay is a separa
 
 | Command | What it does |
 |---|---|
-| Chase the Caret: Toggle | Turns the overlay on and off. |
-| Chase the Caret: Choose Style | Lists all styles, built-in and your own. Moving through the list previews the style at once; Enter saves it, Esc goes back. |
+| Chase the Caret: Rebuild and Restart | Stops the helper, rebuilds it with `helper/build.sh` and turns the overlay back on. Build output goes to the console. |
+| Chase the Caret: Choose Style | Lists all styles, built-in and your own, and **Off**. Choosing a style turns the overlay on. Enter selects and saves it, Esc changes nothing. |
+| Chase the Caret: Off | Turns the overlay off (selects **Off**). |
+| Chase the Caret: Toggle Target | Shows or hides the target (the figure where the cursor lands) in every style, without making a new style. |
 | Chase the Caret: Debug Coordinates | Prints coordinate data to the console, for troubleshooting. |
 | Preferences: Chase the Caret Settings | Opens the default and user settings side by side. |
 
@@ -47,11 +50,18 @@ A style has a name. The `style` setting selects one by name. Built-in styles are
 `styles`; you add your own in `user_styles` in your user settings. They all appear in
 **Choose Style**. A user style with the same name as a built-in one replaces it.
 
-| Style | Animation | Landing | Sound |
+| Style | Animation | Target | Sound |
 |---|---|---|---|
-| Line | flies along an arc, then thins and shortens from its tail | rings | slide whistle and a boing |
-| Arc | a thin, higher arc that shortens from its tail and fades out | flash | energy sword swing |
-| Rainbow | six bands of constant width | pixel-art cloud | bells and a pop |
+| Rainbow | a quick rainbow, 20 pt wide, of six constant-width bands | cloud | bells and a pop |
+| White Trace | a broad (20 pt), translucent white swipe, like a finger tracing the way on a fogged window | none | none |
+| Blue Whoosh | whoosh! a broad (20 pt), translucent blue swing that cuts through the air to the caret | none | energy sword swing |
+| Golden Thread | Ariadne's thread: a thin (5 pt) golden line to follow through the labyrinth of code; fades out | magic dust (sparkles) | none |
+| Rabbit Hop | the White Rabbit's hop: a quick, high, broad (20 pt) pink bound to where the caret ran off to | White Rabbit | slide whistle and a boing |
+| Firefly | a firefly at dusk: a thin (3 pt) green glow that lingers a moment, then fades | none | none |
+| Warp Speed | jumping to light speed: two thin (1.5 pt) straight streaks in the caret color from the top and the bottom of the caret, like stars stretched out by the jump | puff of dust | none |
+
+Both ends of every line and rainbow are cut along the caret (vertically, as if the caret
+sliced them), so even a thick line never sticks out past the cursor.
 
 ### Style keys
 
@@ -59,31 +69,34 @@ A style has a name. The `style` setting selects one by name. Built-in styles are
 |---|---|
 | `name` | shown in Choose Style |
 | `description` | optional, shown under the name |
-| `kind` | `"line"` or `"rainbow"` |
-| `color` | line only: `#rrggbb` or `#rrggbbaa` |
-| `width` | line only: width in points |
+| `kind` | `"line"` (one line along an arc), `"streaks"` (two straight lines from the top and the bottom end of the caret) or `"rainbow"` |
+| `color` | lines only: `#rrggbb`, `#rrggbbaa` or `"caret"` (the caret color of the current color scheme) |
+| `width` | width in points (rainbow: of all six bands together) |
 | `opacity` | from 0.05 (barely visible) to 1 (solid) |
-| `draw_ms` | line only: flight time to the new position (the rainbow always flies 210 ms, in sync with its sound) |
+| `draw_ms` | flight time to the new position; the sounds follow it |
 | `vanish_ms` | time to disappear after the flight |
-| `ending` | line only: `"thin"` (thins to nothing) or `"fade"` (fades out); either way the line shortens from its tail |
-| `arc` | `"low"` or `"high"` |
-| `landing` | `"rings"`, `"flash"`, `"cloud"` or `"none"` |
-| `sound` | `"cartoon"`, `"saber"`, `"chimes"` or `"none"` |
+| `target_vanish_ms` | the target's own, slower fading after the landing |
+| `ending` | lines only: `"thin"` (thins to nothing) or `"fade"` (fades out); either way the line shortens from its tail |
+| `arc` | `"low"` or `"high"` (streaks always fly straight) |
+| `target` | a small pixel-art figure where the cursor lands, half a line below it and behind the line: `"cloud"`, `"rabbit"` (the White Rabbit), `"dust"` (a puff of dust), `"sparkles"` (magic dust) or `"none"` |
+| `flight_sound` | during the flight: `"whistle"`, `"bells"`, `"saber"` or `"none"` |
+| `target_sound` | on landing: `"boing"`, `"pop"` or `"none"` |
 
 A style that leaves out some keys gets the defaults of its kind. Example for your user settings:
 
 ```json
 {
-	"style": "Thick amber",
+	"style": "Pink Mark",
 	"user_styles": [
 		{
-			"name": "Thick amber",
+			"name": "Pink Mark",
 			"kind": "line",
-			"color": "#ffb333",
-			"width": 8,
+			"color": "#ff73b3",
+			"width": 12,
 			"opacity": 0.5,
-			"landing": "rings",
-			"sound": "none",
+			"target": "none",
+			"flight_sound": "none",
+			"target_sound": "none",
 		},
 	],
 }
@@ -121,9 +134,8 @@ at once, the sound repeats up to four times, each time a third higher.
 - **The animation is offset vertically.** Click a few times in the text so the helper can
   calibrate. If it is still off, turn on `"crosshair": true`, then set `title_offset` to a
   number of points (it can be negative) until the crosshair crosses the cursor.
-- **Nothing is drawn after you change the plugin.** Sublime reloads the plugin and turns the
-  overlay off. Run **Chase the Caret: Toggle** again.
-- **You rebuilt the helper.** Toggle the overlay off and on; that restarts the helper.
+- **The helper code changed (e.g. after `git pull`).** Run **Chase the Caret: Rebuild and
+  Restart**. Run it also after building the helper yourself with `helper/build.sh`.
 - **`ui_scale` changed.** Restart Sublime; the plugin reads `ui_scale` once, at startup.
 
 Not tested yet: whether Zoom, Meet and Teams show the overlay when sharing the whole screen.

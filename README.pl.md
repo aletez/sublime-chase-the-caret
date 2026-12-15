@@ -27,8 +27,9 @@ nie są animowane.
    ln -s "$(pwd)" ~/Library/Application\ Support/Sublime\ Text/Packages/ChaseTheCaret
    ```
 
-3. W Sublime uruchom z palety komend **Chase the Caret: Toggle**. Gdy nakładka działa,
-   w pasku statusu widać „Caret trail: <nazwa stylu>”.
+3. W Sublime uruchom z palety komend **Chase the Caret: Choose Style** i wybierz styl.
+   Nakładka się włącza i odtąd startuje razem z Sublime. Gdy działa, w pasku statusu
+   widać „Caret trail: <nazwa stylu>”.
 
 Udostępniaj **cały ekran**, nie samo okno Sublime: nakładka jest osobnym oknem.
 
@@ -36,8 +37,10 @@ Udostępniaj **cały ekran**, nie samo okno Sublime: nakładka jest osobnym okne
 
 | Komenda | Co robi |
 |---|---|
-| Chase the Caret: Toggle | Włącza i wyłącza nakładkę. |
-| Chase the Caret: Choose Style | Pokazuje wszystkie style, wbudowane i własne. Przesuwanie po liście od razu pokazuje styl; Enter zapisuje, Esc wraca do poprzedniego. |
+| Chase the Caret: Rebuild and Restart | Zatrzymuje helper, przebudowuje go przez `helper/build.sh` i włącza nakładkę z powrotem. Wynik budowania trafia do konsoli. |
+| Chase the Caret: Choose Style | Pokazuje wszystkie style, wbudowane i własne, oraz **Off**. Wybór stylu włącza nakładkę. Enter wybiera i zapisuje, Esc niczego nie zmienia. |
+| Chase the Caret: Off | Wyłącza nakładkę (wybiera **Off**). |
+| Chase the Caret: Toggle Target | Pokazuje albo ukrywa cel (figurkę w miejscu lądowania) we wszystkich stylach, bez tworzenia nowego stylu. |
 | Chase the Caret: Debug Coordinates | Wypisuje do konsoli dane o współrzędnych, do diagnozowania problemów. |
 | Preferences: Chase the Caret Settings | Otwiera obok siebie ustawienia domyślne i użytkownika. |
 
@@ -47,11 +50,18 @@ Styl ma nazwę. Ustawienie `style` wybiera go po nazwie. Wbudowane style są zde
 w `styles`; własne dopisujesz w `user_styles` w ustawieniach użytkownika. Wszystkie widać
 w **Choose Style**. Styl użytkownika o nazwie wbudowanego zastępuje go.
 
-| Styl | Animacja | Lądowanie | Dźwięk |
+| Styl | Animacja | Cel (target) | Dźwięk |
 |---|---|---|---|
-| Line | leci łukiem, potem cienieje i skraca się od tyłu | kręgi | gwizdek ślizgowy i „boing” |
-| Arc | cienki, wyższy łuk, który skraca się od tyłu i gaśnie | błysk | machnięcie energetycznym mieczem |
-| Rainbow | sześć pasm stałej szerokości | pikselowa chmurka | dzwoneczki i „pyk” |
+| Rainbow | szybka tęcza szerokości 20 pt z sześciu pasm stałej szerokości | chmurka | dzwoneczki i „pyk” |
+| White Trace | szerokie (20 pt), półprzezroczyste białe pociągnięcie, jak palec kreślący drogę na zaparowanej szybie | brak | brak |
+| Blue Whoosh | wziuu! szerokie (20 pt), półprzezroczyste niebieskie machnięcie, które przecina powietrze aż do kursora | brak | machnięcie energetycznym mieczem |
+| Golden Thread | nić Ariadny: cienka (5 pt) złota nić, za którą idziesz przez labirynt kodu; gaśnie | magiczny pyłek | brak |
+| Rabbit Hop | skok Białego Królika: szybki, wysoki, szeroki (20 pt) różowy sus tam, dokąd uciekł kursor | Biały Królik | gwizdek ślizgowy i „boing” |
+| Firefly | świetlik o zmierzchu: cienka (3 pt) zielona poświata, która chwilę się utrzymuje, a potem gaśnie | brak | brak |
+| Warp Speed | skok w nadświetlną: dwie cienkie (1.5 pt) proste smugi w kolorze karetki, z jej górnego i dolnego końca, jak gwiazdy rozciągnięte przez skok | kłąb kurzu | brak |
+
+Oba końce każdej linii i tęczy są ucięte wzdłuż kursora (pionowo, jakby kursor je przeciął),
+więc nawet gruba linia nie wystaje poza kursor.
 
 ### Klucze stylu
 
@@ -59,32 +69,35 @@ w **Choose Style**. Styl użytkownika o nazwie wbudowanego zastępuje go.
 |---|---|
 | `name` | nazwa widoczna w Choose Style |
 | `description` | opcjonalny opis pod nazwą |
-| `kind` | `"line"` albo `"rainbow"` |
-| `color` | tylko linia: `#rrggbb` albo `#rrggbbaa` |
-| `width` | tylko linia: grubość w punktach |
+| `kind` | `"line"` (jedna linia po łuku), `"streaks"` (dwie proste linie z górnego i dolnego końca karetki) albo `"rainbow"` |
+| `color` | tylko linie: `#rrggbb`, `#rrggbbaa` albo `"caret"` (kolor karetki z bieżącego schematu kolorów) |
+| `width` | grubość w punktach (tęcza: wszystkich sześciu pasm razem) |
 | `opacity` | od 0.05 (prawie niewidoczne) do 1 (pełne) |
-| `draw_ms` | tylko linia: czas lotu do nowego miejsca (tęcza leci zawsze 210 ms, zgrana z dźwiękiem) |
+| `draw_ms` | czas lotu do nowego miejsca; dźwięki się do niego dopasowują |
 | `vanish_ms` | czas znikania po locie |
-| `ending` | tylko linia: `"thin"` (cienieje do zera) albo `"fade"` (gaśnie); w obu przypadkach skraca się od tyłu |
-| `arc` | `"low"` albo `"high"` |
-| `landing` | `"rings"`, `"flash"`, `"cloud"` albo `"none"` |
-| `sound` | `"cartoon"`, `"saber"`, `"chimes"` albo `"none"` |
+| `target_vanish_ms` | własny, wolniejszy czas znikania celu po lądowaniu |
+| `ending` | tylko linie: `"thin"` (cienieje do zera) albo `"fade"` (gaśnie); w obu przypadkach skraca się od tyłu |
+| `arc` | `"low"` albo `"high"` (smugi lecą zawsze prosto) |
+| `target` | mała pikselowa figurka w miejscu lądowania, pół wiersza pod kursorem i za linią: `"cloud"` (chmurka), `"rabbit"` (Biały Królik), `"dust"` (kłąb kurzu), `"sparkles"` (magiczny pyłek) albo `"none"` |
+| `flight_sound` | w locie: `"whistle"` (gwizdek ślizgowy), `"bells"` (dzwoneczki), `"saber"` (miecz energetyczny) albo `"none"` |
+| `target_sound` | przy lądowaniu: `"boing"`, `"pop"` (z celem) albo `"none"` |
 
 Styl bez niektórych kluczy dostaje wartości domyślne swojego rodzaju. Przykład do ustawień
 użytkownika:
 
 ```json
 {
-	"style": "Thick amber",
+	"style": "Pink Mark",
 	"user_styles": [
 		{
-			"name": "Thick amber",
+			"name": "Pink Mark",
 			"kind": "line",
-			"color": "#ffb333",
-			"width": 8,
+			"color": "#ff73b3",
+			"width": 12,
 			"opacity": 0.5,
-			"landing": "rings",
-			"sound": "none",
+			"target": "none",
+			"flight_sound": "none",
+			"target_sound": "none",
 		},
 	],
 }
@@ -122,9 +135,8 @@ dźwięk powtarza się do czterech razy, za każdym razem o tercję wyżej.
 - **Animacja jest przesunięta w pionie.** Kliknij kilka razy w tekst, żeby helper się
   skalibrował. Jeśli dalej jest źle, włącz `"crosshair": true` i ustaw `title_offset` na liczbę
   punktów (może być ujemna), aż krzyżyk przetnie się na kursorze.
-- **Po zmianie wtyczki nic się nie rysuje.** Sublime przeładowuje wtyczkę i wyłącza nakładkę.
-  Uruchom ponownie **Chase the Caret: Toggle**.
-- **Przebudowałeś helper.** Wyłącz i włącz nakładkę; to uruchamia helper od nowa.
+- **Zmienił się kod helpera (np. po `git pull`).** Uruchom **Chase the Caret: Rebuild and
+  Restart**. Także wtedy, gdy sam zbudowałeś helper przez `helper/build.sh`.
 - **Zmienił się `ui_scale`.** Uruchom Sublime ponownie; wtyczka czyta `ui_scale` raz, przy starcie.
 
 Jeszcze nie sprawdzone: czy Zoom, Meet i Teams pokazują nakładkę przy udostępnianiu całego ekranu.

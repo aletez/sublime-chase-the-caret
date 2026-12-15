@@ -23,13 +23,16 @@ func log(_ message: String) {
 /// Animation parameters come from the selected style (the plugin picks it from "styles"/"user_styles"
 /// by name and sends all its fields); the rest are general settings.
 struct Config {
-    var kind = "line"            // animation kind: "line" or "rainbow"
+    var kind = "line"            // animation kind: "line", "streaks" or "rainbow"
     var color = NSColor(srgbRed: 0.35, green: 0.78, blue: 0.98, alpha: 1)
     var width: CGFloat = 3       // line width in screen points (the plugin applies ui_scale)
-    var sound = "none"           // "chimes", "saber", "cartoon" or "none"
-    var landing = "rings"        // landing effect: "rings", "flash", "cloud" or "none"
+    var flightSound = "none"     // "whistle", "bells", "saber" or "none"
+    var targetSound = "none"    // "boing", "pop" or "none"
+    var target = "none"         // "cloud", "rabbit", "dust", "sparkles" or "none"
     var opacity: Float = 0.4
-    var draw: Double = 0.14      // flight from the old position to the new one (rainbow: always rainbowFlight)
+    var useCaretColor = false    // "color": "caret": the caret color of the current color scheme
+    var targetVanish: Double = 0.7   // the target's own (slow) fading after the landing
+    var draw: Double = 0.14      // flight from the old position to the new one ("draw_ms")
     var vanish: Double = 0.13    // vanishing after the flight
     var fadeOut = false          // the line fades out; otherwise it thins to nothing ("ending")
     var highArc = false          // "arc": "high" or "low"
@@ -116,14 +119,17 @@ func sublimeWindow(pid: pid_t) -> WindowInfo? {
 
 func distance(_ a: CGPoint, _ b: CGPoint) -> CGFloat { hypot(b.x - a.x, b.y - a.y) }
 
-/// Style sounds, synthesized in code (no files): "chimes" (rainbow), "saber" (arc), "cartoon" (line).
-/// The audio engine starts only when a sound is first needed.
+/// Style sounds, synthesized in code (no files). A jump has a flight sound and a landing sound,
+/// chosen separately: flight "whistle" (slide whistle), "bells", "saber" (energy sword swing)
+/// or "none"; landing "boing", "pop" or "none". The audio engine starts only when a sound is
+/// first needed.
 final class StyleSound {
     private let engine = AVAudioEngine()
     private let player = AVAudioPlayerNode()
     private let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1)!
+    private var rate: Double { format.sampleRate }
     private var ready = false
-    private var cache: [String: AVAudioPCMBuffer] = [:]   // key: kind, flight in ms, voices
+    private var cache: [String: AVAudioPCMBuffer] = [:]   // key: sounds, flight in ms, voices
 
     func prepare() {
         guard !ready else { return }
@@ -138,37 +144,58 @@ final class StyleSound {
         }
     }
 
-    /// kind: "chimes", "saber" or "cartoon"; flight: time of the flight to the new position.
-    /// voices > 1 (several cursors at once): the sound repeats up to 4 times, every 45 ms and
-    /// a major third higher each time, more quietly, so that it does not add up to noise.
-    func play(_ kind: String, flight: Double, voices: Int = 1) {
+    /// flight: time of the flight to the new position. voices > 1 (several cursors at once):
+    /// the sound repeats up to 4 times, every 45 ms and a major third higher each time, more
+    /// quietly, so that it does not add up to noise.
+    func play(flightSound: String, targetSound: String, flight: Double, voices: Int = 1) {
+        guard flightSound != "none" || targetSound != "none" else { return }
         prepare()
         guard ready else { return }
         let n = min(max(voices, 1), 4)
-        let key = "\(kind)-\(Int(flight * 1000))-\(n)"
-        let buffer = cache[key] ?? render(kind, flight: flight, voices: n)
+        let key = "\(flightSound)-\(targetSound)-\(Int(flight * 1000))-\(n)"
+        let buffer = cache[key] ?? render(flightSound, targetSound, flight: flight, voices: n)
         cache[key] = buffer
         // .interrupts: a new jump cuts off the previous sound instead of queueing after it
         player.scheduleBuffer(buffer, at: nil, options: [.interrupts], completionHandler: nil)
         if !player.isPlaying { player.play() }
     }
 
-    private func render(_ kind: String, flight: Double, voices: Int) -> AVAudioPCMBuffer {
-        let buffer: AVAudioPCMBuffer
-        switch kind {
-        case "saber": buffer = renderSaber(flight: flight)
-        case "cartoon": buffer = renderCartoon(flight: flight)
-        default: buffer = renderChimes(flight: flight)
+    private func render(_ flightSound: String, _ targetSound: String, flight: Double,
+                        voices: Int) -> AVAudioPCMBuffer {
+        var parts: [(start: Double, samples: [Float])] = []
+        switch flightSound {
+        case "whistle": parts.append((start: 0, samples: whistle(flight: flight)))
+        case "bells": parts.append((start: 0, samples: bells()))
+        case "saber": parts.append((start: 0, samples: saber(flight: flight)))
+        default: break
         }
-        return voices > 1 ? chorus(buffer, voices: voices) : buffer
+        switch targetSound {
+        case "boing": parts.append((start: flight, samples: boing()))
+        case "pop": parts.append((start: flight * Overlay.popAt, samples: pop()))   // with the target
+        default: break
+        }
+        let length = parts.map { Int($0.start * rate) + $0.samples.count }.max() ?? 1
+        var mix = [Float](repeating: 0, count: max(length, 1))
+        for part in parts {
+            let start = Int(part.start * rate)
+            for (i, v) in part.samples.enumerated() { mix[start + i] += v }
+        }
+        return buffer(voices > 1 ? chorus(mix, voices: voices) : mix)
+    }
+
+    private func buffer(_ samples: [Float]) -> AVAudioPCMBuffer {
+        let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count))!
+        buffer.frameLength = AVAudioFrameCount(samples.count)
+        let out = buffer.floatChannelData![0]
+        for (i, v) in samples.enumerated() { out[i] = v }
+        return buffer
     }
 
     /// Copies of the sound: each one 45 ms later and a major third (×1.26) higher.
-    private func chorus(_ source: AVAudioPCMBuffer, voices: Int) -> AVAudioPCMBuffer {
-        let rate = format.sampleRate
-        let src = source.floatChannelData![0], length = Int(source.frameLength)
+    private func chorus(_ src: [Float], voices: Int) -> [Float] {
+        let length = src.count
         let step = Int(0.045 * rate)
-        let (buffer, out, frames) = makeBuffer(seconds: Double(length + step * (voices - 1)) / rate)
+        var out = [Float](repeating: 0, count: length + step * (voices - 1))
         let gain = Float(1 / sqrt(Double(voices)))
         for v in 0..<voices {
             let speed = pow(1.26, Double(v))   // higher = played faster
@@ -177,34 +204,24 @@ final class StyleSound {
             while true {
                 let pos = Double(i) * speed
                 let j = Int(pos)
-                guard j + 1 < length, start + i < frames else { break }
+                guard j + 1 < length, start + i < out.count else { break }
                 let frac = Float(pos - Double(j))
                 out[start + i] += gain * (src[j] * (1 - frac) + src[j + 1] * frac)
                 i += 1
             }
         }
-        return buffer
-    }
-
-    private func makeBuffer(seconds: Double) -> (AVAudioPCMBuffer, UnsafeMutablePointer<Float>, Int) {
-        let frames = AVAudioFrameCount(seconds * format.sampleRate)
-        let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames)!
-        buffer.frameLength = frames
-        let out = buffer.floatChannelData![0]
-        for i in 0..<Int(frames) { out[i] = 0 }
-        return (buffer, out, Int(frames))
+        return out
     }
 
     /// Energy sword swing: a short, deep "vwoom". A low, detuned tone around 65 Hz with a buzz
     /// that swells and falls around the landing (only a slight Doppler shift, so it does not
     /// sound like an engine), plus a dark whoosh of air. About 0.35 s long.
-    private func renderSaber(flight: Double) -> AVAudioPCMBuffer {
-        let rate = format.sampleRate
+    private func saber(flight: Double) -> [Float] {
         let peak = min(flight, 0.2)                 // peak at landing, at most 0.2 s in
         let total = peak + 0.15
-        let (buffer, out, frames) = makeBuffer(seconds: total)
+        var out = [Float](repeating: 0, count: Int(total * rate))
         var phase1 = 0.0, phase2 = 0.0, noise = 0.0, seed: UInt32 = 12345
-        for i in 0..<frames {
+        for i in 0..<out.count {
             let t = Double(i) / rate
             let x = (t - peak) / (t < peak ? peak * 0.6 : 0.07)
             let bump = exp(-x * x)                  // 0..1: rises quickly, falls quickly
@@ -220,76 +237,81 @@ final class StyleSound {
             let env = bump * fadeIn * fadeOut
             out[i] = Float(env * (0.32 * v + 0.9 * noise))
         }
-        return buffer
+        return out
     }
 
-    /// Cartoon: a slide whistle going up during the flight and a short springy "boing" on
-    /// landing: a jaw harp with a wide, quickly fading vibrato (about 0.35 s), slightly
-    /// overdriven, with a short "plum" thud at the start.
-    private func renderCartoon(flight: Double) -> AVAudioPCMBuffer {
-        let rate = format.sampleRate
-        let boingLength = 0.35
-        let (buffer, out, frames) = makeBuffer(seconds: flight + boingLength)
+    /// Slide whistle going up during the flight.
+    private func whistle(flight: Double) -> [Float] {
+        var out = [Float](repeating: 0, count: Int(flight * rate))
         var phase = 0.0
-        let whistleEnd = Int(flight * rate)
-        for i in 0..<min(whistleEnd, frames) {
+        for i in 0..<out.count {
             let t = Double(i) / rate
             let k = t / max(flight, 0.01)
             let f = 520 * pow(2.6, k) * (1 + 0.03 * sin(2 * .pi * 7 * t))
             phase += 2 * .pi * f / rate
             let env = min(t / 0.01, 1) * min((flight - t) / 0.01, 1)
-            out[i] += Float(0.11 * env * (sin(phase) + 0.15 * sin(2 * phase)))
+            out[i] = Float(0.11 * env * (sin(phase) + 0.15 * sin(2 * phase)))
         }
-        phase = 0
-        var thud = 0.0
-        for i in 0..<Int(boingLength * rate) where whistleEnd + i < frames {
-            let t = Double(i) / rate
-            // the vibrato slows (from 11 to about 7 Hz) and weakens, the pitch rises a little: "boyoyoying"
-            let wobbleRate = 9 + 5 * exp(-t * 6)
-            let depth = 0.45 * exp(-t * 5)
-            let f = (190 + 40 * t) * (1 + depth * sin(2 * .pi * wobbleRate * t))
-            phase += 2 * .pi * f / rate
-            let raw = sin(phase) + 0.5 * sin(2 * phase) + 0.25 * sin(3 * phase)
-            let twang = tanh(2.2 * raw)                       // jaw harp twang
-            let env = exp(-t * 7) * min(t / 0.004, 1) * min((boingLength - t) / 0.03, 1)
-            thud += 2 * .pi * (90 + 160 * exp(-t * 40)) / rate
-            let plum = sin(thud) * exp(-t * 28)                // a short "plum" at the start
-            out[whistleEnd + i] += Float(0.2 * env * twang + 0.3 * plum)
-        }
-        return buffer
+        return out
     }
 
-    /// Four bells (E6, G#6, B6, E7) spread over the flight and a "pop" when the cloud appears.
-    /// A bell: the fundamental and an inharmonic partial (×2.76) with exponential decay;
-    /// the pop: a short tone falling from about 900 to 250 Hz.
-    private func renderChimes(flight: Double) -> AVAudioPCMBuffer {
-        let rate = format.sampleRate
-        let popTime = flight * Overlay.popAt
-        let (buffer, out, frames) = makeBuffer(seconds: popTime + 0.45)
+    /// A sweet, high, bunny-like "boing": a soft toy-spring tone around 620 Hz that bounces up
+    /// a little, with a quick vibrato that slows and fades (about 0.3 s) and a tiny "tup" of
+    /// a paw at the start.
+    private func boing() -> [Float] {
+        let length = 0.3
+        var out = [Float](repeating: 0, count: Int(length * rate))
+        var phase = 0.0, tup = 0.0
+        for i in 0..<out.count {
+            let t = Double(i) / rate
+            // the vibrato slows (from about 17 to 11 Hz) and weakens; the pitch hops up and settles
+            let wobbleRate = 11 + 6 * exp(-t * 8)
+            let depth = 0.22 * exp(-t * 7)
+            let hop = 1 + 0.25 * exp(-t * 25) * (1 - exp(-t * 200))   // a quick little upward hop
+            let f = 620 * hop * (1 + 0.08 * t) * (1 + depth * sin(2 * .pi * wobbleRate * t))
+            phase += 2 * .pi * f / rate
+            let raw = sin(phase) + 0.3 * sin(2 * phase) + 0.08 * sin(3 * phase)
+            let tone = tanh(1.1 * raw)                         // soft, round timbre
+            let env = exp(-t * 9) * min(t / 0.003, 1) * min((length - t) / 0.03, 1)
+            tup += 2 * .pi * (260 + 340 * exp(-t * 60)) / rate
+            let paw = sin(tup) * exp(-t * 45)                  // a tiny soft "tup"
+            out[i] = Float(0.17 * env * tone + 0.12 * paw)
+        }
+        return out
+    }
 
+    /// Four bells (E6, G#6, B6, E7), always at their natural pace (spread over 168 ms) whatever
+    /// the flight time: with a fast flight they ring on after the landing instead of speeding up.
+    /// A bell: the fundamental and an inharmonic partial (×2.76) with exponential decay.
+    private func bells() -> [Float] {
+        let span = 0.168
+        let length = Int(0.35 * rate)
         let notes: [Double] = [1318.5, 1661.2, 1975.5, 2637.0]
+        var out = [Float](repeating: 0, count: Int(span * rate) + length)
         for (n, f) in notes.enumerated() {
-            let start = Int(popTime * Double(n) / Double(notes.count) * rate)
-            let length = Int(0.35 * rate)
-            for i in 0..<length where start + i < frames {
+            let start = Int(span * Double(n) / Double(notes.count) * rate)
+            for i in 0..<length where start + i < out.count {
                 let t = Double(i) / rate
                 let env = exp(-t * 11) * min(t / 0.002, 1)   // 2 ms attack, no click
                 let v = 0.6 * sin(2 * .pi * f * t) + 0.25 * sin(2 * .pi * f * 2.76 * t) * exp(-t * 20)
                 out[start + i] += Float(0.16 * env * v)
             }
         }
+        return out
+    }
 
-        let popStart = Int(popTime * rate)
-        let popLength = Int(0.07 * rate)
+    /// "Pop": a short tone falling from about 900 to 250 Hz.
+    private func pop() -> [Float] {
+        var out = [Float](repeating: 0, count: Int(0.07 * rate))
         var phase = 0.0
-        for i in 0..<popLength where popStart + i < frames {
+        for i in 0..<out.count {
             let t = Double(i) / rate
             let f = 250 + 650 * exp(-t * 60)
             phase += 2 * .pi * f / rate
             let env = exp(-t * 55) * min(t / 0.001, 1)
-            out[popStart + i] += Float(0.35 * env * sin(phase))
+            out[i] = Float(0.35 * env * sin(phase))
         }
-        return buffer
+        return out
     }
 }
 
@@ -315,6 +337,14 @@ final class Overlay {
     var calibration = Calibration()
     let sound = StyleSound()
     var lineHeight: CGFloat = 20   // text line height in points, from the plugin
+    var caretColor: NSColor? = nil // caret color of the view's color scheme, from the plugin
+    var jump = 0                   // counts animated jumps (all cursors moving at once = one jump)
+    var targets: [(jump: Int, layer: CALayer)] = []  // targets still on screen
+
+    /// The line color: the style color, or the caret color for "color": "caret".
+    var lineColor: CGColor {
+        (config.useCaretColor ? caretColor ?? config.color : config.color).cgColor
+    }
     let panel: NSPanel
     let root = CALayer()
     let crossLayer = CAShapeLayer()
@@ -446,6 +476,7 @@ final class Overlay {
             }
             let em = CGFloat(obj["em"] as? Double ?? 8)
             if let lh = obj["line_h"] as? Double, lh > 0 { lineHeight = CGFloat(lh) }
+            if let v = obj["caret_color"] as? String, let c = parseColor(v) { caretColor = c }
             let scroll = obj["scroll"] as? Bool ?? false
             cursors(view: obj["view"] as? Int ?? 0, points: points, em: em, animate: !scroll)
         case "show":
@@ -472,10 +503,16 @@ final class Overlay {
 
     func applyConfig(_ o: [String: Any]) {
         if let v = o["kind"] as? String { config.kind = v }
-        if let v = o["color"] as? String, let c = parseColor(v) { config.color = c }
+        if let v = o["color"] as? String {
+            config.useCaretColor = (v == "caret")
+            if let c = parseColor(v) { config.color = c }
+        }
+        if let v = o["target_vanish_ms"] as? Double { config.targetVanish = max(v, 20) / 1000 }
         if let v = o["width"] as? Double { config.width = CGFloat(min(max(v, 0.5), 40)) }
-        if let v = o["landing"] as? String { config.landing = v }
-        if let v = o["sound"] as? String { config.sound = v; if v != "none" { sound.prepare() } }
+        if let v = o["target"] as? String { config.target = v }
+        if let v = o["flight_sound"] as? String { config.flightSound = v }
+        if let v = o["target_sound"] as? String { config.targetSound = v }
+        if config.flightSound != "none" || config.targetSound != "none" { sound.prepare() }
         if let v = o["opacity"] as? Double { config.opacity = Float(min(max(v, 0.05), 1)) }
         if let v = o["draw_ms"] as? Double { config.draw = max(v, 20) / 1000 }
         if let v = o["vanish_ms"] as? Double { config.vanish = max(v, 20) / 1000 }
@@ -521,6 +558,7 @@ final class Overlay {
         let threshold = config.minDistanceEm * max(em, 1)
         let many = points.count > 1
         var moved = 0
+        jump += 1
         for (from, to) in pair(previous: previous, next: points) {
             // without a previous position (new view, new cursor) we draw nothing
             guard let from = from, distance(from, to) >= threshold else { continue }
@@ -533,9 +571,10 @@ final class Overlay {
             moved += 1
         }
         // one sound per jump; with several cursors it repeats going up (up to 4 voices)
-        if config.sound != "none" && moved > 0 {
-            let flight = config.kind == "rainbow" ? Overlay.rainbowFlight : config.draw
-            sound.play(config.sound, flight: flight, voices: moved)
+        if moved > 0 {
+            let flight = config.draw
+            sound.play(flightSound: config.flightSound, targetSound: config.targetSound,
+                       flight: flight, voices: moved)
         }
     }
 
@@ -587,6 +626,14 @@ final class Overlay {
         return pts
     }
 
+    /// A straight line from a to b, as points (so that caretCut sees its direction at both ends).
+    func straightPoints(from a: CGPoint, to b: CGPoint, samples: Int = 8) -> [CGPoint] {
+        (0...samples).map { i in
+            let t = CGFloat(i) / CGFloat(samples)
+            return CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t)
+        }
+    }
+
     func pathThrough(_ pts: [CGPoint]) -> CGPath {
         let path = CGMutablePath()
         path.addLines(between: pts)
@@ -608,7 +655,7 @@ final class Overlay {
         layer.fillColor = nil
         layer.strokeColor = color
         layer.lineWidth = width
-        layer.lineCap = .round
+        layer.lineCap = .butt        // the ends are cut along the caret (caretCut)
         layer.lineJoin = .round
         layer.opacity = 0          // state after the animation: the layer is removed right after anyway
         return layer
@@ -620,8 +667,17 @@ final class Overlay {
     func line(from a: CGPoint, to b: CGPoint, many: Bool) {
         var width = config.width
         if many { width = max(width * 0.7, 1) }
-        let pts = arcPoints(from: a, to: b, bulge: bulge(from: a, to: b))
-        let layer = strokeLayer(pathThrough(pts), color: config.color.cgColor, width: width)
+        // "streaks": two straight lines from the top and the bottom end of the caret;
+        // otherwise one line along an arc between the caret centres
+        let paths: [[CGPoint]]
+        if config.kind == "streaks" {
+            let h = lineHeight * 0.45   // half the caret height (layer coordinates: y up)
+            paths = [-h, h].map { dy in
+                straightPoints(from: CGPoint(x: a.x, y: a.y + dy), to: CGPoint(x: b.x, y: b.y + dy))
+            }
+        } else {
+            paths = [arcPoints(from: a, to: b, bulge: bulge(from: a, to: b))]
+        }
         let draw = config.draw, vanish = config.vanish, total = draw + vanish
 
         let grow = CABasicAnimation(keyPath: "strokeEnd")
@@ -664,61 +720,92 @@ final class Overlay {
         group.animations = animations
         alpha.duration = total
         group.duration = total
-        layer.add(group, forKey: "line")
-        addTemporary(layer, lifetime: total)
-        land(at: b, draw: draw, vanish: vanish, width: width)
+        for pts in paths {
+            let cut = caretCut(pts, width: width)
+            let layer = strokeLayer(pathThrough(cut.extend(pts)), color: lineColor, width: width)
+            layer.mask = cut.mask
+            layer.add(group, forKey: "line")
+            addTemporary(layer, lifetime: total)
+        }
+        land(at: b, draw: draw, vanish: vanish)
     }
 
-    /// Landing rings: when the head of the line reaches the cursor, two thin rings spread out
-    /// in the line color (like ripples on water).
-    func landingRings(at p: CGPoint, delay: Double, width: CGFloat) {
-        let radius = lineHeight * 0.5
-        for i in 0..<2 {
-            let ring = CAShapeLayer()
-            ring.frame = CGRect(x: p.x - radius, y: p.y - radius, width: radius * 2, height: radius * 2)
-            ring.path = CGPath(ellipseIn: ring.bounds, transform: nil)
-            ring.fillColor = nil
-            ring.strokeColor = config.color.cgColor
-            ring.lineWidth = max(min(width * 0.6, 3), 1.2)
-            ring.opacity = 0
-            let scale = CABasicAnimation(keyPath: "transform.scale")
-            scale.fromValue = 0.2
-            scale.toValue = 1.6
-            let fade = CABasicAnimation(keyPath: "opacity")
-            fade.fromValue = config.opacity
-            fade.toValue = 0
-            let group = CAAnimationGroup()
-            group.animations = [scale, fade]
-            group.duration = 0.45
-            group.beginTime = CACurrentMediaTime() + delay + Double(i) * 0.12
-            group.fillMode = .backwards
-            group.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            ring.add(group, forKey: "landing")
-            addTemporary(ring, lifetime: delay + Double(i) * 0.12 + 0.45)
+    /// Both ends of a line or rainbow are cut the way the caret would cut them: along a vertical
+    /// line through the old and the new cursor position, so no corner sticks out past the
+    /// cursor whatever the angle (a square cut across the line would leave one).
+    /// `extend` lengthens a path (the centerline or a parallel rainbow band) a little past both
+    /// cuts along the centerline's direction there, so the band reaches each cut over its whole
+    /// width, and `mask` keeps only the part between the cuts. The extension is capped at half
+    /// a line height, so it stays within the caret's height. Where the line is nearly vertical,
+    /// a vertical cut would run along it, so that end keeps the square (butt) cut instead.
+    struct CaretCut {
+        var mask: CALayer?
+        var startStep = CGVector.zero, endStep = CGVector.zero
+
+        func extend(_ pts: [CGPoint]) -> [CGPoint] {
+            guard let first = pts.first, let last = pts.last else { return pts }
+            var out = pts
+            if startStep != .zero { out.insert(CGPoint(x: first.x + startStep.dx, y: first.y + startStep.dy), at: 0) }
+            if endStep != .zero { out.append(CGPoint(x: last.x + endStep.dx, y: last.y + endStep.dy)) }
+            return out
         }
+    }
+
+    /// `pts`: the centerline; `width`: the full width of the line or of the whole rainbow.
+    func caretCut(_ pts: [CGPoint], width: CGFloat) -> CaretCut {
+        var result = CaretCut()
+        guard pts.count >= 2 else { return result }
+        let bounds = root.bounds
+        var lo = bounds.minX, hi = bounds.maxX
+
+        /// The step past `p` along the outward direction (dx, dy); narrows the kept side.
+        func cut(at p: CGPoint, outward dx: CGFloat, _ dy: CGFloat) -> CGVector {
+            let len = hypot(dx, dy)
+            guard len > 0.0001 else { return .zero }
+            let tx = dx / len, ty = dy / len
+            guard abs(tx) > 0.05 else { return .zero }
+            let reach = min(width / 2 * abs(ty / tx), lineHeight / 2)
+            if tx > 0 { hi = min(hi, p.x) } else { lo = max(lo, p.x) }
+            return CGVector(dx: tx * reach, dy: ty * reach)
+        }
+
+        let a = pts[0], a1 = pts[1], b = pts[pts.count - 1], b1 = pts[pts.count - 2]
+        result.startStep = cut(at: a, outward: a.x - a1.x, a.y - a1.y)
+        result.endStep = cut(at: b, outward: b.x - b1.x, b.y - b1.y)
+        guard lo > bounds.minX || hi < bounds.maxX else { return result }
+        let mask = CAShapeLayer()
+        mask.frame = bounds
+        mask.path = CGPath(rect: CGRect(x: lo, y: bounds.minY, width: max(hi - lo, 0),
+                                        height: bounds.height), transform: nil)
+        mask.fillColor = NSColor.black.cgColor
+        result.mask = mask
+        return result
     }
 
     /// A small rainbow: six parallel bands (constant width along the whole length) fly along an
     /// arc from the old position to the new one. The rainbow does not curl up or thin out:
     /// it fades all at once. The landing effect (by default a pixel-art cloud) follows.
-    /// Color and width from the style are ignored (the width depends only on the line height).
+    /// The style color is ignored; "width" is the width of the whole rainbow (all six bands).
     func rainbow(from a: CGPoint, to b: CGPoint) {
         let colors: [(CGFloat, CGFloat, CGFloat)] = [
             (1.00, 0.23, 0.19), (1.00, 0.58, 0.00), (1.00, 0.84, 0.04),
             (0.20, 0.78, 0.35), (0.04, 0.52, 1.00), (0.69, 0.32, 0.87),
         ]
-        let band = max((lineHeight * 0.1).rounded(), 1.5)
+        let band = max(config.width / CGFloat(colors.count), 1)
         let v = bulge(from: a, to: b)
-        // the rainbow flight has a fixed duration, because the bells and the pop are synced to it;
-        // vanish_ms sets only the fading
-        let draw = Overlay.rainbowFlight, fade = config.vanish
+        // the bells and the pop scale with the flight time, so they stay in sync with any draw_ms
+        let draw = config.draw, fade = config.vanish
+        // all bands are cut together, along the caret at both ends (see caretCut)
+        let cut = caretCut(arcPoints(from: a, to: b, bulge: v), width: band * CGFloat(colors.count))
+        let container = CALayer()
+        container.frame = root.bounds
+        container.mask = cut.mask
         for (i, c) in colors.enumerated() {
             // red on the outside of the arc, violet inside, as in a real rainbow
             let offset = (CGFloat(colors.count - 1) / 2 - CGFloat(i)) * band
-            let layer = strokeLayer(pathThrough(arcPoints(from: a, to: b, bulge: v, offset: offset)),
+            let layer = strokeLayer(pathThrough(cut.extend(arcPoints(from: a, to: b, bulge: v, offset: offset))),
                                     color: NSColor(srgbRed: c.0, green: c.1, blue: c.2, alpha: 1).cgColor,
                                     width: band + 0.5)   // +0.5 pt: no gaps between bands
-            layer.lineCap = .butt
             let grow = CABasicAnimation(keyPath: "strokeEnd")
             grow.fromValue = 0
             grow.toValue = 1
@@ -729,51 +816,16 @@ final class Overlay {
             group.animations = [grow, holdThenFade(draw: draw, fade: fade)]
             group.duration = draw + fade
             layer.add(group, forKey: "rainbow")
-            addTemporary(layer, lifetime: draw + fade)
+            container.addSublayer(layer)
         }
-        land(at: b, draw: draw, vanish: fade, width: band * 2)
+        addTemporary(container, lifetime: draw + fade)
+        land(at: b, draw: draw, vanish: fade)
     }
 
-    /// The landing effect of the selected style (the "landing" setting).
-    func land(at b: CGPoint, draw: Double, vanish: Double, width: CGFloat) {
-        switch config.landing {
-        case "rings": landingRings(at: b, delay: draw * 0.9, width: width)
-        case "flash": flash(at: b, delay: draw * 0.95)
-        case "cloud": cloud(at: b, draw: draw, fade: vanish)
-        default: break
-        }
-    }
-
-    /// Flash: a bright core and a glow in the line color that flare up on landing and fade.
-    func flash(at p: CGPoint, delay: Double) {
-        let radius = lineHeight * 0.45
-        let life = 0.3
-        for (scaleTo, color, alpha) in [(1.6, config.color.cgColor, Float(config.opacity)),
-                                        (0.8, NSColor.white.cgColor, max(Float(config.opacity), 0.7))] {
-            let dot = CAShapeLayer()
-            dot.frame = CGRect(x: p.x - radius, y: p.y - radius, width: radius * 2, height: radius * 2)
-            dot.path = CGPath(ellipseIn: dot.bounds, transform: nil)
-            dot.fillColor = color
-            dot.shadowColor = color
-            dot.shadowRadius = radius * 0.8
-            dot.shadowOpacity = 1
-            dot.shadowOffset = .zero
-            dot.opacity = 0
-            let scale = CABasicAnimation(keyPath: "transform.scale")
-            scale.fromValue = 0.15
-            scale.toValue = scaleTo
-            let fade = CAKeyframeAnimation(keyPath: "opacity")
-            fade.values = [alpha, alpha, 0]
-            fade.keyTimes = [0, 0.25, 1]
-            let group = CAAnimationGroup()
-            group.animations = [scale, fade]
-            group.duration = life
-            group.beginTime = CACurrentMediaTime() + delay
-            group.fillMode = .backwards
-            group.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            dot.add(group, forKey: "flash")
-            addTemporary(dot, lifetime: delay + life)
-        }
+    /// The target of the selected style (the "target" setting): a small pixel-art figure where
+    /// the cursor lands, or "none".
+    func land(at b: CGPoint, draw: Double, vanish: Double) {
+        if let image = Overlay.targetImages[config.target] ?? nil { target(image, at: b, draw: draw) }
     }
 
     /// Opacity: full (per the settings) while drawing and a moment after, then to zero.
@@ -784,33 +836,83 @@ final class Overlay {
         return alpha
     }
 
-    /// A cute pixel-art cloud (14 × 9 pixels): outline, white, shadow, eyes and blushes.
-    static let cloudPixels = [
-        ".....XXX......",
-        "....XWWWX.XX..",
-        "..XXWWWWWXWWX.",
-        ".XWWWWWWWWWWWX",
-        "XWWWWEWWEWWWWX",
-        "XWWWPWWWWPWWSX",
-        "XSWWWWWWWWWSSX",
-        ".XSSSSSSSSSSX.",
-        "..XXXXXXXXXX..",
+    /// Targets: small pixel-art figures in the style of the cloud (outline, soft shading, some
+    /// with a face). Each character is one pixel; "." is transparent. Colors: targetPalette.
+    static let targetPixels: [String: [String]] = [
+        // a cloud with a face and blushes
+        "cloud": [
+            ".....XXX......",
+            "....XWWWX.XX..",
+            "..XXWWWWWXWWX.",
+            ".XWWWWWWWWWWWX",
+            "XWWWWEWWEWWWWX",
+            "XWWPPWWWWPPWSX",
+            "XSWWWWWWWWWSSX",
+            ".XSSSSSSSSSSX.",
+            "..XXXXXXXXXX..",
+        ],
+        // the White Rabbit's head: long ears, eyes, a pink nose and blushes
+        "rabbit": [
+            "..XX...XX..",
+            ".XWPX.XPWX.",
+            ".XWPX.XPWX.",
+            ".XWPX.XPWX.",
+            "..XWXXXWX..",
+            ".XWWWWWWWX.",
+            "XWWEWWWEWWX",
+            "XWPWWNWWPWX",
+            "XSWWWWWWWSX",
+            ".XSSSSSSSX.",
+            "..XXXXXXX..",
+        ],
+        // a puff of dust kicked up on landing, with a few specks around it
+        "dust": [
+            ".D....DD.....D",
+            "....DDddD.DD..",
+            "..DDdddddDddD.",
+            ".DdddddddddddD",
+            "..DDddddDDddD.",
+            "....DDDD..DD..",
+            "D..........D..",
+        ],
+        // magic dust: a twinkling star with smaller sparkles around it
+        "sparkles": [
+            "......Y......",
+            "......Y...p..",
+            ".p...YWY.....",
+            "..YYYWWWYYY..",
+            ".....YWY...Y.",
+            "......Y...YWY",
+            "..L...Y....Y.",
+            ".LWL.........",
+            "..L.....p....",
+        ],
     ]
 
-    static let cloudImage: CGImage? = {
-        let rows = Overlay.cloudPixels
-        let w = rows[0].count, h = rows.count
-        let palette: [Character: (UInt8, UInt8, UInt8)] = [
-            "X": (0x8f, 0xa6, 0xc4),   // outline
-            "W": (0xff, 0xff, 0xff),   // cloud
-            "S": (0xd6, 0xe3, 0xf3),   // shadow
-            "E": (0x3b, 0x3b, 0x52),   // eyes
-            "P": (0xff, 0x9e, 0xc4),   // blushes
-        ]
+    static let targetPalette: [Character: (UInt8, UInt8, UInt8)] = [
+        "X": (0x8f, 0xa6, 0xc4),   // outline
+        "W": (0xff, 0xff, 0xff),   // white
+        "S": (0xd6, 0xe3, 0xf3),   // shadow
+        "E": (0x3b, 0x3b, 0x52),   // eyes
+        "P": (0xff, 0x9e, 0xc4),   // blushes, inner ears
+        "N": (0xff, 0x6f, 0xa3),   // the rabbit's nose
+        "D": (0xb8, 0xa8, 0x94),   // dust, darker
+        "d": (0xe6, 0xdc, 0xcc),   // dust, lighter
+        "Y": (0xff, 0xd3, 0x4d),   // golden sparkle
+        "L": (0xc9, 0xa7, 0xff),   // lilac sparkle
+        "p": (0xff, 0x9e, 0xc4),   // pink speck
+    ]
+
+    static let targetImages: [String: CGImage?] =
+        targetPixels.mapValues { Overlay.pixelImage($0) }
+
+    static func pixelImage(_ rows: [String]) -> CGImage? {
+        let w = rows.map { $0.count }.max() ?? 0, h = rows.count
+        guard w > 0 else { return nil }
         var data = [UInt8](repeating: 0, count: w * h * 4)
         for (y, row) in rows.enumerated() {
             for (x, ch) in row.enumerated() {
-                guard let c = palette[ch] else { continue }
+                guard let c = targetPalette[ch] else { continue }
                 let i = (y * w + x) * 4
                 data[i] = c.0; data[i + 1] = c.1; data[i + 2] = c.2; data[i + 3] = 255
             }
@@ -820,43 +922,64 @@ final class Overlay {
                        space: CGColorSpace(name: CGColorSpace.sRGB)!,
                        bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
                        provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
-    }()
+    }
 
-    /// The cloud appears when the rainbow reaches the new position (the moment of the "pop")
-    /// and fades together with the rainbow.
-    func cloud(at p: CGPoint, draw: Double, fade: Double) {
-        guard let image = Overlay.cloudImage else { return }
-        let px = max((lineHeight / 8).rounded(), 2)   // one cloud pixel in points
+    /// The target pops up just before the line reaches the new position (with the "pop" sound),
+    /// stays a moment after the landing and then fades slowly, on its own time
+    /// ("target_vanish_ms"). It sits half a line below the cursor and behind the line.
+    /// At most two jumps' targets are on screen: older ones fade out quickly.
+    func target(_ image: CGImage, at p: CGPoint, draw: Double) {
+        let px = max((lineHeight / 8).rounded(), 2)   // one pixel of the figure in points
         let size = CGSize(width: CGFloat(image.width) * px, height: CGFloat(image.height) * px)
         let layer = CALayer()
-        layer.frame = CGRect(x: (p.x - size.width / 2).rounded(), y: (p.y - size.height / 2).rounded(),
+        let center = CGPoint(x: p.x, y: p.y - lineHeight / 2)   // layer coordinates: y up
+        layer.frame = CGRect(x: (center.x - size.width / 2).rounded(), y: (center.y - size.height / 2).rounded(),
                              width: size.width, height: size.height)
         layer.contents = image
         layer.magnificationFilter = .nearest   // sharp pixels
+        layer.zPosition = -1                   // behind the line
         layer.opacity = 0
-        let start = draw * Overlay.popAt, life = draw + fade - start
+        let start = draw * Overlay.popAt
+        let hold = draw - start + 0.08, life = hold + config.targetVanish
         let pop = CAKeyframeAnimation(keyPath: "transform.scale")
         pop.values = [0.4, 1.15, 1]
         pop.keyTimes = [0, 0.6, 1]
         pop.duration = 0.18
         let alpha = CAKeyframeAnimation(keyPath: "opacity")
-        // the cloud is nearly opaque, because semi-transparent white on text looks dirty
-        let top = max(config.opacity, 0.9)
+        // semi-transparent, so the text shows through
+        let top: Float = 0.6
         alpha.values = [top, top, 0]
-        alpha.keyTimes = [0, 0.55, 1]
+        alpha.keyTimes = [0, NSNumber(value: hold / life), 1]
         let group = CAAnimationGroup()
         group.animations = [pop, alpha]
         group.duration = life
         group.beginTime = CACurrentMediaTime() + start
         group.fillMode = .backwards
-        layer.add(group, forKey: "cloud")
+        layer.add(group, forKey: "target")
         addTemporary(layer, lifetime: start + life)
+        targets.removeAll { $0.layer.superlayer == nil }
+        for old in targets where old.jump < jump - 1 { dismiss(old.layer) }
+        targets.removeAll { $0.jump < jump - 1 }
+        targets.append((jump: jump, layer: layer))
     }
 
-    /// Rainbow flight time in seconds (fixed, synced with the sound).
-    static let rainbowFlight = 0.21
+    /// Fades a layer out quickly from wherever its animation is now, then removes it.
+    func dismiss(_ layer: CALayer, duration: Double = 0.12) {
+        let current = layer.presentation()?.opacity ?? layer.opacity
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer.removeAllAnimations()
+        layer.opacity = 0
+        CATransaction.commit()
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = current
+        fade.toValue = 0
+        fade.duration = duration
+        layer.add(fade, forKey: "dismiss")
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration + 0.02) { layer.removeFromSuperlayer() }
+    }
 
-    /// Fraction of the flight time at which the cloud pops (the pop sound plays at the same moment).
+    /// Fraction of the flight time at which the target pops (the pop sound plays at the same moment).
     static let popAt = 0.8
 
     /// Calibration crosshair (the "crosshair" setting): shows where the overlay sees the cursor.
@@ -874,7 +997,7 @@ final class Overlay {
         path.addLine(to: CGPoint(x: root.bounds.width, y: p.y))
         path.move(to: CGPoint(x: p.x, y: 0))
         path.addLine(to: CGPoint(x: p.x, y: root.bounds.height))
-        crossLayer.strokeColor = config.color.cgColor
+        crossLayer.strokeColor = lineColor
         crossLayer.path = path
     }
 }
@@ -900,6 +1023,15 @@ FileHandle.standardInput.readabilityHandler = { handle in
         if let line = String(data: lineData, encoding: .utf8), !line.isEmpty {
             DispatchQueue.main.async { overlay.handle(line) }
         }
+    }
+}
+
+// A process started from Sublime can still be made active by the system when it launches;
+// give the focus straight back, so starting the overlay never takes it from Sublime.
+DispatchQueue.main.async {
+    if NSApp.isActive {
+        log("the helper became active at launch; giving the focus back")
+        NSApp.deactivate()
     }
 }
 

@@ -1,68 +1,142 @@
 {
 	// Name of the animation style. Pick it in the Command Palette with
-	// "Chase the Caret: Choose Style" (live preview). Names come from "styles" and "user_styles".
-	"style": "Line",
+	// "Chase the Caret: Choose Style". Names come from "styles" and "user_styles".
+	// "Off" turns the overlay off; choosing any other style turns it on again.
+	"style": "Rainbow",
+
+	// Whether to show the target (the figure where the cursor lands) of the selected style.
+	// "Chase the Caret: Toggle Target" switches it without making a new style.
+	"show_target": true,
 
 	// Built-in styles. To change one or make your own, copy an entry into "user_styles"
 	// in your user settings, give it your own name and change any of its keys.
 	// Keys of a style:
 	//   "name"              shown in Choose Style
 	//   "description"       optional, shown under the name
-	//   "kind"              "line" or "rainbow"
-	//   "color"             line only: #rrggbb or #rrggbbaa
-	//   "width"             line only: width in points
+	//   "kind"              "line" (one line along an arc), "streaks" (two straight lines from
+	//                       the top and the bottom end of the caret) or "rainbow"
+	//   "color"             lines only: #rrggbb, #rrggbbaa or "caret" (the caret color of the
+	//                       current color scheme)
+	//   "width"             width in points (rainbow: of all six bands together)
 	//   "opacity"           from 0.05 (barely visible) to 1 (solid)
-	//   "draw_ms"           line only: flight from the old cursor position to the new one
-	//                       (the rainbow always flies 210 ms, in sync with its sound)
+	//   "draw_ms"           flight from the old cursor position to the new one (sounds follow it)
 	//   "vanish_ms"         time to disappear after the flight
-	//   "ending"            line only: how the line vanishes while it shortens from its tail,
+	//   "ending"            lines only: how the line vanishes while it shortens from its tail,
 	//                       "thin" (thins to nothing) or "fade" (fades out)
-	//   "arc"               "low" or "high"
-	//   "landing"           effect where the cursor lands: "rings" (ripples), "flash" (a glow),
-	//                       "cloud" (a pixel-art cloud) or "none"
-	//   "sound"             "cartoon" (slide whistle and a boing), "saber" (a humming energy
-	//                       sword swing), "chimes" (bells and a pop) or "none"
+	//   "arc"               "low" or "high" (streaks always fly straight)
+	//   "target"            a small pixel-art figure where the cursor lands, half a line below
+	//                       it and behind the line: "cloud", "rabbit" (the White Rabbit),
+	//                       "dust" (a puff of dust), "sparkles" (magic dust) or "none"
+	//   "target_vanish_ms"  the target's own, slower fading after the landing
+	//   "flight_sound"      during the flight: "whistle" (a slide whistle going up), "bells",
+	//                       "saber" (a humming energy sword swing) or "none"
+	//   "target_sound"      on landing: "boing" (a sweet, high, bunny-like spring), "pop" (with the target) or "none"
 	// A style without some keys gets the defaults of its kind.
+	// Both ends of every line and rainbow are cut along the caret, so even a thick line never
+	// sticks out past the cursor.
 	"styles": [
 		{
-			"name": "Line",
-			"description": "flies along an arc, then thins and shrinks from its tail",
-			"kind": "line",
-			"color": "#5ac8fa",   // blue
-			// "color": "#ffb333",   // amber
-			// "color": "#ff73b3",   // pink
-			"width": 3,
+			"name": "Rainbow",
+			"description": "a quick little rainbow that lands in a pixel-art cloud, with bells and a pop",
+			"kind": "rainbow",
+			"width": 20,
 			"opacity": 0.4,
-			"draw_ms": 140,
+			"draw_ms": 40,
+			"vanish_ms": 130,
+			"arc": "low",
+			"target": "cloud",
+			"target_vanish_ms": 700,
+			"flight_sound": "bells",
+			"target_sound": "pop",
+		},
+		{
+			"name": "White Trace",
+			"description": "a broad, translucent white swipe, like a finger tracing the way on a fogged window",
+			"kind": "line",
+			"color": "#ffffff",
+			"width": 20,
+			"opacity": 0.4,
+			"draw_ms": 40,
 			"vanish_ms": 130,
 			"ending": "thin",
 			"arc": "low",
-			"landing": "rings",
-			"sound": "cartoon",
+			"target": "none",
+			"flight_sound": "none",
+			"target_sound": "none",
 		},
 		{
-			"name": "Arc",
-			"description": "a thin, higher arc that shrinks from its tail and fades out",
+			"name": "Blue Whoosh",
+			"description": "whoosh! a broad, translucent blue swing that cuts through the air to the caret",
 			"kind": "line",
 			"color": "#5ac8fa",
-			"width": 3,
-			"opacity": 0.6,
-			"draw_ms": 210,
-			"vanish_ms": 390,
-			"ending": "fade",
-			"arc": "high",
-			"landing": "flash",
-			"sound": "saber",
+			"width": 20,
+			"opacity": 0.4,
+			"draw_ms": 40,
+			"vanish_ms": 130,
+			"ending": "thin",
+			"arc": "low",
+			"target": "none",
+			"flight_sound": "saber",
+			"target_sound": "none",
 		},
 		{
-			"name": "Rainbow",
-			"description": "a small constant-width rainbow ending in a pixel-art cloud",
-			"kind": "rainbow",
-			"opacity": 0.4,
-			"vanish_ms": 260,
+			"name": "Golden Thread",
+			"description": "Ariadne's thread: a thin golden line to follow through the labyrinth of code",
+			"kind": "line",
+			"color": "#ffb333",
+			"width": 5,
+			"opacity": 0.6,
+			"draw_ms": 60,
+			"vanish_ms": 200,
+			"ending": "fade",
 			"arc": "low",
-			"landing": "cloud",
-			"sound": "chimes",
+			"target": "sparkles",
+			"flight_sound": "none",
+			"target_sound": "none",
+		},
+		{
+			"name": "Rabbit Hop",
+			"description": "the White Rabbit's hop: a quick, high pink bound to where the caret ran off to",
+			"kind": "line",
+			"color": "#ff73b3",
+			"width": 20,
+			"opacity": 0.6,
+			"draw_ms": 70,
+			"vanish_ms": 160,
+			"ending": "thin",
+			"arc": "high",
+			"target": "rabbit",
+			"flight_sound": "whistle",
+			"target_sound": "boing",
+		},
+		{
+			"name": "Firefly",
+			"description": "a firefly at dusk: a thin green glow that lingers a moment on its way, then fades",
+			"kind": "line",
+			"color": "#b8f04a",
+			"width": 3,
+			"opacity": 0.7,
+			"draw_ms": 90,
+			"vanish_ms": 320,
+			"ending": "fade",
+			"arc": "low",
+			"target": "none",
+			"flight_sound": "none",
+			"target_sound": "none",
+		},
+		{
+			"name": "Warp Speed",
+			"description": "jumping to light speed: two thin streaks in the caret color, like stars stretched out by the jump",
+			"kind": "streaks",
+			"color": "caret",
+			"width": 1.5,
+			"opacity": 0.8,
+			"draw_ms": 50,
+			"vanish_ms": 120,
+			"ending": "thin",
+			"target": "dust",
+			"flight_sound": "none",
+			"target_sound": "none",
 		},
 	],
 
@@ -70,12 +144,12 @@
 	// after the built-in ones; a style with the name of a built-in one replaces it. Example:
 	// "user_styles": [
 	// 	{
-	// 		"name": "Thick amber",
+	// 		"name": "Pink Mark",
 	// 		"kind": "line",
-	// 		"color": "#ffb333",
-	// 		"width": 8,
+	// 		"color": "#ff73b3",
+	// 		"width": 12,
 	// 		"opacity": 0.5,
-	// 		"draw_ms": 180,
+	// 		"draw_ms": 80,
 	// 		"vanish_ms": 200,
 	// 	},
 	// ],
