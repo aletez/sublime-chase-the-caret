@@ -163,7 +163,7 @@ final class StyleSound {
         var parts: [(start: Double, samples: [Float])] = []
         switch flightSound {
         case "whistle": parts.append((start: 0, samples: whistle(flight: flight)))
-        case "bells": parts.append((start: 0, samples: bells(flight: flight)))
+        case "bells": parts.append((start: 0, samples: bells()))
         case "saber": parts.append((start: 0, samples: saber(flight: flight)))
         default: break
         }
@@ -276,10 +276,11 @@ final class StyleSound {
         return out
     }
 
-    /// Four bells (E6, G#6, B6, E7) spread over the flight, up to the moment the cloud pops.
+    /// Four bells (E6, G#6, B6, E7), always at their natural pace (spread over 168 ms) whatever
+    /// the flight time: with a fast flight they ring on after the landing instead of speeding up.
     /// A bell: the fundamental and an inharmonic partial (×2.76) with exponential decay.
-    private func bells(flight: Double) -> [Float] {
-        let span = flight * Overlay.popAt
+    private func bells() -> [Float] {
+        let span = 0.168
         let length = Int(0.35 * rate)
         let notes: [Double] = [1318.5, 1661.2, 1975.5, 2637.0]
         var out = [Float](repeating: 0, count: Int(span * rate) + length)
