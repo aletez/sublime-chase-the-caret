@@ -54,6 +54,8 @@ A style has a name. The `style` setting selects one by name. Built-in styles are
 | White Trace | a broad (20 pt), translucent white swipe, like a finger tracing the way on a fogged window | none | none |
 | Blue Mark | a broad (20 pt), translucent blue highlighter stroke that marks where the caret went | none | none |
 | Golden Thread | Ariadne's thread: a thin (5 pt) golden line to follow through the labyrinth of code; fades out | none | none |
+| Rabbit Hop | the White Rabbit's hop: a quick, high, thin (4 pt) pink bound to where the caret ran off to | none | none |
+| Firefly | a firefly at dusk: a thin (3 pt) green glow that lingers a moment, then fades | none | none |
 
 Both ends of every line and rainbow are cut along the caret (vertically, as if the caret
 sliced them), so even a thick line never sticks out past the cursor.

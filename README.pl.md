@@ -54,6 +54,8 @@ w **Choose Style**. Styl użytkownika o nazwie wbudowanego zastępuje go.
 | White Trace | szerokie (20 pt), półprzezroczyste białe pociągnięcie, jak palec kreślący drogę na zaparowanej szybie | brak | brak |
 | Blue Mark | szerokie (20 pt), półprzezroczyste niebieskie pociągnięcie zakreślacza, które zaznacza drogę kursora | brak | brak |
 | Golden Thread | nić Ariadny: cienka (5 pt) złota nić, za którą idziesz przez labirynt kodu; gaśnie | brak | brak |
+| Rabbit Hop | skok Białego Królika: szybki, wysoki, cienki (4 pt) różowy sus tam, dokąd uciekł kursor | brak | brak |
+| Firefly | świetlik o zmierzchu: cienka (3 pt) zielona poświata, która chwilę się utrzymuje, a potem gaśnie | brak | brak |
 
 Oba końce każdej linii i tęczy są ucięte wzdłuż kursora (pionowo, jakby kursor je przeciął),
 więc nawet gruba linia nie wystaje poza kursor.
