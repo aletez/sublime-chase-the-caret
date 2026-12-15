@@ -621,7 +621,7 @@ final class Overlay {
         var width = config.width
         if many { width = max(width * 0.7, 1) }
         var pts = arcPoints(from: a, to: b, bulge: bulge(from: a, to: b))
-        let mask = caretCut(&pts, width: width, start: false, end: true)
+        let mask = caretCut(&pts, width: width, start: true, end: true)
         let layer = strokeLayer(pathThrough(pts), color: config.color.cgColor, width: width)
         layer.lineCap = .butt
         layer.mask = mask
