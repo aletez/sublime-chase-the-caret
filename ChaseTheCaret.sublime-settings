@@ -12,8 +12,7 @@
 	//   "color"             line only: #rrggbb or #rrggbbaa
 	//   "width"             line only: width in points
 	//   "opacity"           from 0.05 (barely visible) to 1 (solid)
-	//   "draw_ms"           line only: flight from the old cursor position to the new one
-	//                       (the rainbow always flies 210 ms, in sync with its sound)
+	//   "draw_ms"           flight from the old cursor position to the new one (sounds follow it)
 	//   "vanish_ms"         time to disappear after the flight
 	//   "ending"            line only: how the line vanishes while it shortens from its tail,
 	//                       "thin" (thins to nothing) or "fade" (fades out)
@@ -64,6 +63,7 @@
 			"description": "a small constant-width rainbow ending in a pixel-art cloud",
 			"kind": "rainbow",
 			"opacity": 0.4,
+			"draw_ms": 210,
 			"vanish_ms": 260,
 			"arc": "low",
 			"landing": "cloud",

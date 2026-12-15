@@ -118,7 +118,7 @@ STYLE_DEFAULTS = {
         "flight_sound": "none", "landing_sound": "none",
     },
     "rainbow": {
-        "opacity": 0.4, "vanish_ms": 260, "arc": "low", "landing": "cloud",
+        "opacity": 0.4, "draw_ms": 210, "vanish_ms": 260, "arc": "low", "landing": "cloud",
         "flight_sound": "none", "landing_sound": "none",
     },
 }

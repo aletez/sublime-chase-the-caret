@@ -67,7 +67,7 @@ sliced them), so even a thick line never sticks out past the cursor.
 | `color` | line only: `#rrggbb` or `#rrggbbaa` |
 | `width` | line only: width in points |
 | `opacity` | from 0.05 (barely visible) to 1 (solid) |
-| `draw_ms` | line only: flight time to the new position (the rainbow always flies 210 ms, in sync with its sound) |
+| `draw_ms` | flight time to the new position; the sounds follow it |
 | `vanish_ms` | time to disappear after the flight |
 | `ending` | line only: `"thin"` (thins to nothing) or `"fade"` (fades out); either way the line shortens from its tail |
 | `arc` | `"low"` or `"high"` |

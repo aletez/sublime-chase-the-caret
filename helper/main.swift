@@ -30,7 +30,7 @@ struct Config {
     var landingSound = "none"    // "boing", "pop" or "none"
     var landing = "none"         // landing effect: "cloud" or "none"
     var opacity: Float = 0.4
-    var draw: Double = 0.14      // flight from the old position to the new one (rainbow: always rainbowFlight)
+    var draw: Double = 0.14      // flight from the old position to the new one ("draw_ms")
     var vanish: Double = 0.13    // vanishing after the flight
     var fadeOut = false          // the line fades out; otherwise it thins to nothing ("ending")
     var highArc = false          // "arc": "high" or "low"
@@ -553,7 +553,7 @@ final class Overlay {
         }
         // one sound per jump; with several cursors it repeats going up (up to 4 voices)
         if moved > 0 {
-            let flight = config.kind == "rainbow" ? Overlay.rainbowFlight : config.draw
+            let flight = config.draw
             sound.play(flightSound: config.flightSound, landingSound: config.landingSound,
                        flight: flight, voices: moved)
         }
@@ -754,9 +754,8 @@ final class Overlay {
         ]
         let band = max((lineHeight * 0.1).rounded(), 1.5)
         let v = bulge(from: a, to: b)
-        // the rainbow flight has a fixed duration, because the bells and the pop are synced to it;
-        // vanish_ms sets only the fading
-        let draw = Overlay.rainbowFlight, fade = config.vanish
+        // the bells and the pop scale with the flight time, so they stay in sync with any draw_ms
+        let draw = config.draw, fade = config.vanish
         // all bands are cut together, along the caret at both ends (see caretCut)
         let cut = caretCut(arcPoints(from: a, to: b, bulge: v), width: band * CGFloat(colors.count))
         let container = CALayer()
@@ -868,9 +867,6 @@ final class Overlay {
         layer.add(group, forKey: "cloud")
         addTemporary(layer, lifetime: start + life)
     }
-
-    /// Rainbow flight time in seconds (fixed, synced with the sound).
-    static let rainbowFlight = 0.21
 
     /// Fraction of the flight time at which the cloud pops (the pop sound plays at the same moment).
     static let popAt = 0.8

@@ -67,7 +67,7 @@ więc nawet gruba linia nie wystaje poza kursor.
 | `color` | tylko linia: `#rrggbb` albo `#rrggbbaa` |
 | `width` | tylko linia: grubość w punktach |
 | `opacity` | od 0.05 (prawie niewidoczne) do 1 (pełne) |
-| `draw_ms` | tylko linia: czas lotu do nowego miejsca (tęcza leci zawsze 210 ms, zgrana z dźwiękiem) |
+| `draw_ms` | czas lotu do nowego miejsca; dźwięki się do niego dopasowują |
 | `vanish_ms` | czas znikania po locie |
 | `ending` | tylko linia: `"thin"` (cienieje do zera) albo `"fade"` (gaśnie); w obu przypadkach skraca się od tyłu |
 | `arc` | `"low"` albo `"high"` |
