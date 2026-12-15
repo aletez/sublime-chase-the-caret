@@ -33,7 +33,6 @@ struct Config {
     var vanish: Double = 0.13    // vanishing after the flight
     var fadeOut = false          // the line fades out; otherwise it thins to nothing ("ending")
     var highArc = false          // "arc": "high" or "low"
-    var flushTip = false         // "tip": "flush" cuts the line along the caret (no round cap)
     var minDistanceEm: CGFloat = 2.5
     var titleOffset: CGFloat? = nil   // nil: automatic (title bar height, or 0 in full screen)
     var crosshair = false
@@ -482,7 +481,6 @@ final class Overlay {
         if let v = o["vanish_ms"] as? Double { config.vanish = max(v, 20) / 1000 }
         if let v = o["ending"] as? String { config.fadeOut = (v == "fade") }
         if let v = o["arc"] as? String { config.highArc = (v == "high") }
-        if let v = o["tip"] as? String { config.flushTip = (v == "flush") }
         if let v = o["min_distance_em"] as? Double { config.minDistanceEm = CGFloat(v) }
         if o.keys.contains("title_offset") { config.titleOffset = (o["title_offset"] as? Double).map { CGFloat($0) } }
         if let v = o["crosshair"] as? Bool { config.crosshair = v }
@@ -623,12 +621,10 @@ final class Overlay {
         var width = config.width
         if many { width = max(width * 0.7, 1) }
         var pts = arcPoints(from: a, to: b, bulge: bulge(from: a, to: b))
-        let mask = config.flushTip ? caretCut(&pts, at: b, width: width) : nil
+        let mask = caretCut(&pts, width: width, start: false, end: true)
         let layer = strokeLayer(pathThrough(pts), color: config.color.cgColor, width: width)
-        if config.flushTip {
-            layer.lineCap = .butt
-            layer.mask = mask
-        }
+        layer.lineCap = .butt
+        layer.mask = mask
         let draw = config.draw, vanish = config.vanish, total = draw + vanish
 
         let grow = CABasicAnimation(keyPath: "strokeEnd")
@@ -676,27 +672,42 @@ final class Overlay {
         land(at: b, draw: draw, vanish: vanish, width: width)
     }
 
-    /// Flush tip: the line is cut the way the caret would cut it, along a vertical line through
-    /// the caret, so no corner sticks out past the cursor whatever the arrival angle. The path
-    /// is extended a little past the caret along its last direction, so that the band reaches
-    /// the cut over its whole width, and a mask keeps only the side the line comes from.
-    /// The extension is capped at half a line height, so it stays within the caret's height.
-    func caretCut(_ pts: inout [CGPoint], at b: CGPoint, width: CGFloat) -> CALayer? {
+    /// The line is cut the way the caret would cut it: along a vertical line through the
+    /// caret, so no corner sticks out past the cursor whatever the arrival angle (a square cut
+    /// across the line would leave one). The path is extended a little past the cut along its
+    /// direction there, so that the band reaches the cut over its whole width, and a mask keeps
+    /// only the side the line is on. The extension is capped at half a line height, so it stays
+    /// within the caret's height. `start` cuts the beginning of the line the same way.
+    func caretCut(_ pts: inout [CGPoint], width: CGFloat, start: Bool, end: Bool) -> CALayer? {
         guard pts.count >= 2 else { return nil }
-        let prev = pts[pts.count - 2]
-        let dx = b.x - prev.x, dy = b.y - prev.y, len = hypot(dx, dy)
-        guard len > 0.0001 else { return nil }
-        let tx = dx / len, ty = dy / len
-        guard abs(tx) > 0.05 else { return nil }   // arriving straight down/up: the butt cap is enough
-        let reach = min(width / 2 * abs(ty / tx), lineHeight / 2)
-        pts.append(CGPoint(x: b.x + tx * reach, y: b.y + ty * reach))
         let bounds = root.bounds
-        let keep = tx > 0
-            ? CGRect(x: bounds.minX, y: bounds.minY, width: b.x - bounds.minX, height: bounds.height)
-            : CGRect(x: b.x, y: bounds.minY, width: bounds.maxX - b.x, height: bounds.height)
+        var lo = bounds.minX, hi = bounds.maxX
+
+        /// Extends the line past `p` along (dx, dy) and limits the kept side to the one opposite
+        /// to the extension. Returns the added point, or nil when the line is nearly vertical
+        /// there (a vertical cut would run along the line; the butt cap is enough then).
+        func cut(at p: CGPoint, outward dx: CGFloat, _ dy: CGFloat) -> CGPoint? {
+            let len = hypot(dx, dy)
+            guard len > 0.0001 else { return nil }
+            let tx = dx / len, ty = dy / len
+            guard abs(tx) > 0.05 else { return nil }
+            let reach = min(width / 2 * abs(ty / tx), lineHeight / 2)
+            if tx > 0 { hi = min(hi, p.x) } else { lo = max(lo, p.x) }
+            return CGPoint(x: p.x + tx * reach, y: p.y + ty * reach)
+        }
+
+        if end, let b = pts.last, let q = cut(at: b, outward: b.x - pts[pts.count - 2].x,
+                                              b.y - pts[pts.count - 2].y) {
+            pts.append(q)
+        }
+        if start, let a = pts.first, let q = cut(at: a, outward: a.x - pts[1].x, a.y - pts[1].y) {
+            pts.insert(q, at: 0)
+        }
+        guard lo > bounds.minX || hi < bounds.maxX else { return nil }
         let mask = CAShapeLayer()
         mask.frame = bounds
-        mask.path = CGPath(rect: keep, transform: nil)
+        mask.path = CGPath(rect: CGRect(x: lo, y: bounds.minY, width: max(hi - lo, 0),
+                                        height: bounds.height), transform: nil)
         mask.fillColor = NSColor.black.cgColor
         return mask
     }

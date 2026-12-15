@@ -66,8 +66,7 @@ w **Choose Style**. Styl użytkownika o nazwie wbudowanego zastępuje go.
 | `opacity` | od 0.05 (prawie niewidoczne) do 1 (pełne) |
 | `draw_ms` | tylko linia: czas lotu do nowego miejsca (tęcza leci zawsze 210 ms, zgrana z dźwiękiem) |
 | `vanish_ms` | czas znikania po locie |
-| `ending` | tylko linia: `"thin"` (cienieje do zera) albo `"fade"` (gaśnie); w obu przypadkach skraca się od tyłu |
-| `tip` | tylko linia: `"round"` (zaokrąglony koniec, wystaje o pół grubości za kursor) albo `"flush"` (ascetyczne zakończenie: ucięte wzdłuż kursora, jakby kursor ją przeciął, więc nawet gruba linia nie wychodzi poza kursor) |
+| `ending` | tylko linia: `"thin"` (cienieje do zera) albo `"fade"` (gaśnie); w obu przypadkach skraca się od tyłu. Głowa linii jest zawsze ucięta wzdłuż kursora, więc nawet gruba linia nie wychodzi poza kursor. |
 | `arc` | `"low"` albo `"high"` |
 | `landing` | `"rings"`, `"flash"`, `"cloud"` albo `"none"` |
 | `sound` | `"cartoon"`, `"saber"`, `"chimes"` albo `"none"` |
@@ -85,7 +84,6 @@ użytkownika:
 			"color": "#ffb333",
 			"width": 8,
 			"opacity": 0.5,
-			"tip": "flush",
 			"landing": "rings",
 			"sound": "none",
 		},
