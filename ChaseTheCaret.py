@@ -113,7 +113,7 @@ def stop_helper():
 STYLE_DEFAULTS = {
     "line": {
         "color": "#5ac8fa", "width": 3, "opacity": 0.4, "draw_ms": 140, "vanish_ms": 130,
-        "ending": "thin", "arc": "low", "landing": "rings", "sound": "none",
+        "ending": "thin", "tip": "round", "arc": "low", "landing": "rings", "sound": "none",
     },
     "rainbow": {
         "opacity": 0.4, "vanish_ms": 260, "arc": "low", "landing": "cloud", "sound": "none",
@@ -170,6 +170,7 @@ def send_config():
         "draw_ms": float(st.get("draw_ms", 140)),
         "vanish_ms": float(st["vanish_ms"]),
         "ending": str(st.get("ending", "thin")),
+        "tip": str(st.get("tip", "round")),
         "arc": str(st["arc"]),
         "min_distance_em": float(s.get("min_distance_em", 2.5)),
         "title_offset": _optional_float(s.get("title_offset")),

@@ -33,6 +33,7 @@ struct Config {
     var vanish: Double = 0.13    // vanishing after the flight
     var fadeOut = false          // the line fades out; otherwise it thins to nothing ("ending")
     var highArc = false          // "arc": "high" or "low"
+    var flushTip = false         // "tip": "flush" ends the line exactly at the cursor (no round cap)
     var minDistanceEm: CGFloat = 2.5
     var titleOffset: CGFloat? = nil   // nil: automatic (title bar height, or 0 in full screen)
     var crosshair = false
@@ -481,6 +482,7 @@ final class Overlay {
         if let v = o["vanish_ms"] as? Double { config.vanish = max(v, 20) / 1000 }
         if let v = o["ending"] as? String { config.fadeOut = (v == "fade") }
         if let v = o["arc"] as? String { config.highArc = (v == "high") }
+        if let v = o["tip"] as? String { config.flushTip = (v == "flush") }
         if let v = o["min_distance_em"] as? Double { config.minDistanceEm = CGFloat(v) }
         if o.keys.contains("title_offset") { config.titleOffset = (o["title_offset"] as? Double).map { CGFloat($0) } }
         if let v = o["crosshair"] as? Bool { config.crosshair = v }
@@ -622,6 +624,9 @@ final class Overlay {
         if many { width = max(width * 0.7, 1) }
         let pts = arcPoints(from: a, to: b, bulge: bulge(from: a, to: b))
         let layer = strokeLayer(pathThrough(pts), color: config.color.cgColor, width: width)
+        // A round cap sticks out half the line width past the cursor; a flush tip is cut square
+        // across the line exactly at the cursor, so even a thick line never goes past it.
+        if config.flushTip { layer.lineCap = .butt }
         let draw = config.draw, vanish = config.vanish, total = draw + vanish
 
         let grow = CABasicAnimation(keyPath: "strokeEnd")

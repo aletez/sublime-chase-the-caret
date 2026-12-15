@@ -17,6 +17,8 @@
 	//   "vanish_ms"         time to disappear after the flight
 	//   "ending"            line only: how the line vanishes while it shortens from its tail,
 	//                       "thin" (thins to nothing) or "fade" (fades out)
+	//   "tip"               line only: "round" (a rounded end that sticks out half the width
+	//                       past the cursor) or "flush" (cut square exactly at the cursor)
 	//   "arc"               "low" or "high"
 	//   "landing"           effect where the cursor lands: "rings" (ripples), "flash" (a glow),
 	//                       "cloud" (a pixel-art cloud) or "none"
@@ -36,6 +38,7 @@
 			"draw_ms": 140,
 			"vanish_ms": 130,
 			"ending": "thin",
+			"tip": "round",
 			"arc": "low",
 			"landing": "rings",
 			"sound": "cartoon",
@@ -50,6 +53,7 @@
 			"draw_ms": 210,
 			"vanish_ms": 390,
 			"ending": "fade",
+			"tip": "round",
 			"arc": "high",
 			"landing": "flash",
 			"sound": "saber",
@@ -77,6 +81,7 @@
 	// 		"opacity": 0.5,
 	// 		"draw_ms": 180,
 	// 		"vanish_ms": 200,
+	// 		"tip": "flush",
 	// 	},
 	// ],
 	"user_styles": [],
