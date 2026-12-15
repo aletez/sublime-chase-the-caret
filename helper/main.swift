@@ -1026,4 +1026,13 @@ FileHandle.standardInput.readabilityHandler = { handle in
     }
 }
 
+// A process started from Sublime can still be made active by the system when it launches;
+// give the focus straight back, so starting the overlay never takes it from Sublime.
+DispatchQueue.main.async {
+    if NSApp.isActive {
+        log("the helper became active at launch; giving the focus back")
+        NSApp.deactivate()
+    }
+}
+
 app.run()

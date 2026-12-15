@@ -356,9 +356,15 @@ def update_all_statuses():
             update_status(view)
 
 
-def set_enabled(on):
+def set_enabled(on, stop=False):
+    """Turns the overlay on or off. Off only hides the helper's window and keeps the process:
+    starting a helper process can take the focus away from Sublime (e.g. while browsing
+    styles in Choose Style, where "Off" and the styles alternate). stop=True also quits
+    the helper (before a rebuild)."""
     global _enabled, _generation, _restarts, _last_sent, _last_sel, _paused
     if on == _enabled:
+        if stop and not on:
+            stop_helper()
         return
     if on:
         _restarts = 0
@@ -373,7 +379,10 @@ def set_enabled(on):
         _tick(_generation)
     else:
         _enabled = False
-        stop_helper()   # the helper quits, so turning the overlay on again starts a fresh one
+        if stop:
+            stop_helper()
+        elif helper_running():
+            _write({"type": "hide"})
     update_all_statuses()
 
 
@@ -427,7 +436,7 @@ class ChaseTheCaretRebuildCommand(sublime_plugin.ApplicationCommand):
             sublime.error_message("Chase the Caret works only on macOS.")
             return
         _building = True
-        set_enabled(False)
+        set_enabled(False, stop=True)
         sublime.status_message("Chase the Caret: rebuilding the helper...")
         log("rebuilding the helper: " + BUILD_SCRIPT)
         threading.Thread(target=self._build, daemon=True).start()
@@ -556,9 +565,9 @@ def plugin_loaded():
 
 def _on_settings_change():
     if style_is_off() == _enabled:
-        sync_enabled()      # starting the helper sends the config
-    elif _enabled:
-        send_config()
+        sync_enabled()
+    if _enabled:
+        send_config()       # also when a hidden helper is shown again with another style
     update_all_statuses()   # the status bar shows the style name
 
 
