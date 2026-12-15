@@ -7,6 +7,8 @@ animates every cursor jump in Sublime Text: a short arc flies from the old posit
 new one, lands with a small effect and, optionally, a sound. Typing and moving one line with
 the arrow keys are not animated.
 
+![The Rainbow style: a little rainbow flies to the new cursor position and lands in a pixel-art cloud](docs/gifs/rainbow.gif)
+
 ## Requirements
 
 - macOS (tested on macOS 26 with Sublime Text build 4215).
@@ -62,6 +64,19 @@ A style has a name. The `style` setting selects one by name. Built-in styles are
 
 Both ends of every line and rainbow are cut along the caret (vertically, as if the caret
 sliced them), so even a thick line never sticks out past the cursor.
+
+### What they look like
+
+The animations below are redrawn by `docs/make_gifs.py` with the helper's geometry and timing,
+slowed down 3× (the real ones are over in a fraction of a second). Regenerate them with
+`python3 docs/make_gifs.py` after changing a built-in style.
+
+<table>
+<tr><td><b>Rainbow</b><br><img src="docs/gifs/rainbow.gif" width="390" alt="Rainbow"></td><td><b>White Trace</b><br><img src="docs/gifs/white-trace.gif" width="390" alt="White Trace"></td></tr>
+<tr><td><b>Blue Whoosh</b><br><img src="docs/gifs/blue-whoosh.gif" width="390" alt="Blue Whoosh"></td><td><b>Golden Thread</b><br><img src="docs/gifs/golden-thread.gif" width="390" alt="Golden Thread"></td></tr>
+<tr><td><b>Rabbit Hop</b><br><img src="docs/gifs/rabbit-hop.gif" width="390" alt="Rabbit Hop"></td><td><b>Firefly</b><br><img src="docs/gifs/firefly.gif" width="390" alt="Firefly"></td></tr>
+<tr><td><b>Warp Speed</b><br><img src="docs/gifs/warp-speed.gif" width="390" alt="Warp Speed"></td></tr>
+</table>
 
 ### Style keys
 
