@@ -7,6 +7,8 @@ każdy skok kursora w Sublime Text: krótki łuk leci od starego miejsca do nowe
 z małym efektem i, jeśli chcesz, z dźwiękiem. Pisanie i przejście o jedną linię strzałką
 nie są animowane.
 
+![Styl Rainbow: mała tęcza leci do nowego miejsca kursora i ląduje w pikselowej chmurce](docs/gifs/rainbow.gif)
+
 ## Wymagania
 
 - macOS (sprawdzone na macOS 26 z Sublime Text build 4215).
@@ -62,6 +64,19 @@ w **Choose Style**. Styl użytkownika o nazwie wbudowanego zastępuje go.
 
 Oba końce każdej linii i tęczy są ucięte wzdłuż kursora (pionowo, jakby kursor je przeciął),
 więc nawet gruba linia nie wystaje poza kursor.
+
+### Jak wyglądają
+
+Animacje poniżej rysuje `docs/make_gifs.py` tą samą geometrią i w tym samym tempie co helper,
+tylko 3× wolniej (prawdziwe trwają ułamek sekundy). Po zmianie wbudowanego stylu wygeneruj je
+ponownie: `python3 docs/make_gifs.py`.
+
+<table>
+<tr><td><b>Rainbow</b><br><img src="docs/gifs/rainbow.gif" width="390" alt="Rainbow"></td><td><b>White Trace</b><br><img src="docs/gifs/white-trace.gif" width="390" alt="White Trace"></td></tr>
+<tr><td><b>Blue Whoosh</b><br><img src="docs/gifs/blue-whoosh.gif" width="390" alt="Blue Whoosh"></td><td><b>Golden Thread</b><br><img src="docs/gifs/golden-thread.gif" width="390" alt="Golden Thread"></td></tr>
+<tr><td><b>Rabbit Hop</b><br><img src="docs/gifs/rabbit-hop.gif" width="390" alt="Rabbit Hop"></td><td><b>Firefly</b><br><img src="docs/gifs/firefly.gif" width="390" alt="Firefly"></td></tr>
+<tr><td><b>Warp Speed</b><br><img src="docs/gifs/warp-speed.gif" width="390" alt="Warp Speed"></td></tr>
+</table>
 
 ### Klucze stylu
 
