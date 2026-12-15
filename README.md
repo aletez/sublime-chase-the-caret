@@ -50,9 +50,10 @@ A style has a name. The `style` setting selects one by name. Built-in styles are
 
 | Style | Animation | Landing | Sound |
 |---|---|---|---|
-| Line | flies along an arc, then thins and shortens from its tail | none | slide whistle and a boing |
-| Arc | a thin, higher arc that shortens from its tail and fades out | none | energy sword swing |
-| Rainbow | six bands of constant width | pixel-art cloud, half a line below the cursor, behind the rainbow | bells and a pop |
+| Rainbow | a quick little rainbow of six constant-width bands | pixel-art cloud, half a line below the cursor, behind the rainbow | bells and a pop |
+| White Trace | a broad (20 pt), translucent white swipe, like a finger tracing the way on a fogged window | none | none |
+| Blue Mark | a broad (20 pt), translucent blue highlighter stroke that marks where the caret went | none | none |
+| Golden Thread | Ariadne's thread: a thin (5 pt) golden line to follow through the labyrinth of code; fades out | none | none |
 
 Both ends of every line and rainbow are cut along the caret (vertically, as if the caret
 sliced them), so even a thick line never sticks out past the cursor.
@@ -79,13 +80,13 @@ A style that leaves out some keys gets the defaults of its kind. Example for you
 
 ```json
 {
-	"style": "Thick amber",
+	"style": "Pink Mark",
 	"user_styles": [
 		{
-			"name": "Thick amber",
+			"name": "Pink Mark",
 			"kind": "line",
-			"color": "#ffb333",
-			"width": 8,
+			"color": "#ff73b3",
+			"width": 12,
 			"opacity": 0.5,
 			"landing": "none",
 			"flight_sound": "none",

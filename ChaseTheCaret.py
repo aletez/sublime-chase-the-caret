@@ -113,12 +113,12 @@ def stop_helper():
 # Values for keys missing from a style entry (e.g. a user style), by kind.
 STYLE_DEFAULTS = {
     "line": {
-        "color": "#5ac8fa", "width": 3, "opacity": 0.4, "draw_ms": 140, "vanish_ms": 130,
+        "color": "#5ac8fa", "width": 3, "opacity": 0.4, "draw_ms": 40, "vanish_ms": 130,
         "ending": "thin", "arc": "low", "landing": "none",
         "flight_sound": "none", "landing_sound": "none",
     },
     "rainbow": {
-        "opacity": 0.4, "draw_ms": 210, "vanish_ms": 260, "arc": "low", "landing": "cloud",
+        "opacity": 0.4, "draw_ms": 40, "vanish_ms": 130, "arc": "low", "landing": "cloud",
         "flight_sound": "none", "landing_sound": "none",
     },
 }
@@ -149,7 +149,7 @@ def current_style():
     entry = next((e for e in styles if e["name"].lower() == wanted), None)
     if entry is None:
         log("no style named {!r}, using the first one".format(settings().get("style")))
-        entry = styles[0] if styles else {"name": "Line", "kind": "line"}
+        entry = styles[0] if styles else {"name": "Rainbow", "kind": "rainbow"}
     kind = entry.get("kind", "line")
     if kind not in STYLE_DEFAULTS:
         log("unknown kind {!r} in style {!r}, using \"line\"".format(kind, entry["name"]))
@@ -171,7 +171,7 @@ def send_config():
         "landing_sound": str(st["landing_sound"]),
         "landing": str(st["landing"]),
         "opacity": float(st["opacity"]),
-        "draw_ms": float(st.get("draw_ms", 140)),
+        "draw_ms": float(st["draw_ms"]),
         "vanish_ms": float(st["vanish_ms"]),
         "ending": str(st.get("ending", "thin")),
         "arc": str(st["arc"]),

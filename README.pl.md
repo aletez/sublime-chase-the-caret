@@ -50,9 +50,10 @@ w **Choose Style**. Styl użytkownika o nazwie wbudowanego zastępuje go.
 
 | Styl | Animacja | Lądowanie | Dźwięk |
 |---|---|---|---|
-| Line | leci łukiem, potem cienieje i skraca się od tyłu | brak | gwizdek ślizgowy i „boing” |
-| Arc | cienki, wyższy łuk, który skraca się od tyłu i gaśnie | brak | machnięcie energetycznym mieczem |
-| Rainbow | sześć pasm stałej szerokości | pikselowa chmurka, pół wiersza pod kursorem, za tęczą | dzwoneczki i „pyk” |
+| Rainbow | szybka, mała tęcza z sześciu pasm stałej szerokości | pikselowa chmurka, pół wiersza pod kursorem, za tęczą | dzwoneczki i „pyk” |
+| White Trace | szerokie (20 pt), półprzezroczyste białe pociągnięcie, jak palec kreślący drogę na zaparowanej szybie | brak | brak |
+| Blue Mark | szerokie (20 pt), półprzezroczyste niebieskie pociągnięcie zakreślacza, które zaznacza drogę kursora | brak | brak |
+| Golden Thread | nić Ariadny: cienka (5 pt) złota nić, za którą idziesz przez labirynt kodu; gaśnie | brak | brak |
 
 Oba końce każdej linii i tęczy są ucięte wzdłuż kursora (pionowo, jakby kursor je przeciął),
 więc nawet gruba linia nie wystaje poza kursor.
@@ -80,13 +81,13 @@ użytkownika:
 
 ```json
 {
-	"style": "Thick amber",
+	"style": "Pink Mark",
 	"user_styles": [
 		{
-			"name": "Thick amber",
+			"name": "Pink Mark",
 			"kind": "line",
-			"color": "#ffb333",
-			"width": 8,
+			"color": "#ff73b3",
+			"width": 12,
 			"opacity": 0.5,
 			"landing": "none",
 			"flight_sound": "none",

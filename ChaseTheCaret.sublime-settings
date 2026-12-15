@@ -1,7 +1,7 @@
 {
 	// Name of the animation style. Pick it in the Command Palette with
 	// "Chase the Caret: Choose Style" (live preview). Names come from "styles" and "user_styles".
-	"style": "Line",
+	"style": "Rainbow",
 
 	// Built-in styles. To change one or make your own, copy an entry into "user_styles"
 	// in your user settings, give it your own name and change any of its keys.
@@ -27,48 +27,61 @@
 	// sticks out past the cursor.
 	"styles": [
 		{
-			"name": "Line",
-			"description": "flies along an arc, then thins and shrinks from its tail",
-			"kind": "line",
-			"color": "#5ac8fa",   // blue
-			// "color": "#ffb333",   // amber
-			// "color": "#ff73b3",   // pink
-			"width": 3,
-			"opacity": 0.4,
-			"draw_ms": 140,
-			"vanish_ms": 130,
-			"ending": "thin",
-			"arc": "low",
-			"landing": "none",
-			"flight_sound": "whistle",
-			"landing_sound": "boing",
-		},
-		{
-			"name": "Arc",
-			"description": "a thin, higher arc that shrinks from its tail and fades out",
-			"kind": "line",
-			"color": "#5ac8fa",
-			"width": 3,
-			"opacity": 0.6,
-			"draw_ms": 210,
-			"vanish_ms": 390,
-			"ending": "fade",
-			"arc": "high",
-			"landing": "none",
-			"flight_sound": "saber",
-			"landing_sound": "none",
-		},
-		{
 			"name": "Rainbow",
-			"description": "a small constant-width rainbow ending in a pixel-art cloud",
+			"description": "a quick little rainbow that lands in a pixel-art cloud, with bells and a pop",
 			"kind": "rainbow",
 			"opacity": 0.4,
-			"draw_ms": 210,
-			"vanish_ms": 260,
+			"draw_ms": 40,
+			"vanish_ms": 130,
 			"arc": "low",
 			"landing": "cloud",
 			"flight_sound": "bells",
 			"landing_sound": "pop",
+		},
+		{
+			"name": "White Trace",
+			"description": "a broad, translucent white swipe, like a finger tracing the way on a fogged window",
+			"kind": "line",
+			"color": "#ffffff",
+			"width": 20,
+			"opacity": 0.4,
+			"draw_ms": 40,
+			"vanish_ms": 130,
+			"ending": "thin",
+			"arc": "low",
+			"landing": "none",
+			"flight_sound": "none",
+			"landing_sound": "none",
+		},
+		{
+			"name": "Blue Mark",
+			"description": "a broad, translucent blue highlighter stroke that marks where the caret went",
+			"kind": "line",
+			"color": "#5ac8fa",
+			"width": 20,
+			"opacity": 0.4,
+			"draw_ms": 40,
+			"vanish_ms": 130,
+			"ending": "thin",
+			"arc": "low",
+			"landing": "none",
+			"flight_sound": "none",
+			"landing_sound": "none",
+		},
+		{
+			"name": "Golden Thread",
+			"description": "Ariadne's thread: a thin golden line to follow through the labyrinth of code",
+			"kind": "line",
+			"color": "#ffb333",
+			"width": 5,
+			"opacity": 0.6,
+			"draw_ms": 60,
+			"vanish_ms": 200,
+			"ending": "fade",
+			"arc": "low",
+			"landing": "none",
+			"flight_sound": "none",
+			"landing_sound": "none",
 		},
 	],
 
@@ -76,12 +89,12 @@
 	// after the built-in ones; a style with the name of a built-in one replaces it. Example:
 	// "user_styles": [
 	// 	{
-	// 		"name": "Thick amber",
+	// 		"name": "Pink Mark",
 	// 		"kind": "line",
-	// 		"color": "#ffb333",
-	// 		"width": 8,
+	// 		"color": "#ff73b3",
+	// 		"width": 12,
 	// 		"opacity": 0.5,
-	// 		"draw_ms": 180,
+	// 		"draw_ms": 80,
 	// 		"vanish_ms": 200,
 	// 	},
 	// ],
