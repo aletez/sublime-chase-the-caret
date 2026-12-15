@@ -27,8 +27,9 @@ nie są animowane.
    ln -s "$(pwd)" ~/Library/Application\ Support/Sublime\ Text/Packages/ChaseTheCaret
    ```
 
-3. W Sublime uruchom z palety komend **Chase the Caret: Toggle**. Gdy nakładka działa,
-   w pasku statusu widać „Caret trail: <nazwa stylu>”.
+3. W Sublime uruchom z palety komend **Chase the Caret: Choose Style** i wybierz styl.
+   Nakładka się włącza i odtąd startuje razem z Sublime. Gdy działa, w pasku statusu
+   widać „Caret trail: <nazwa stylu>”.
 
 Udostępniaj **cały ekran**, nie samo okno Sublime: nakładka jest osobnym oknem.
 
@@ -36,9 +37,10 @@ Udostępniaj **cały ekran**, nie samo okno Sublime: nakładka jest osobnym okne
 
 | Komenda | Co robi |
 |---|---|
-| Chase the Caret: Toggle | Włącza i wyłącza nakładkę. |
 | Chase the Caret: Rebuild and Restart | Zatrzymuje helper, przebudowuje go przez `helper/build.sh` i włącza nakładkę z powrotem. Wynik budowania trafia do konsoli. |
-| Chase the Caret: Choose Style | Pokazuje wszystkie style, wbudowane i własne. Przesuwanie po liście od razu pokazuje styl; Enter zapisuje, Esc wraca do poprzedniego. |
+| Chase the Caret: Choose Style | Pokazuje wszystkie style, wbudowane i własne, oraz **Off**. Wybór stylu włącza nakładkę. Przesuwanie po liście od razu pokazuje styl; Enter zapisuje, Esc wraca do poprzedniego. |
+| Chase the Caret: Off | Wyłącza nakładkę (wybiera **Off**). |
+| Chase the Caret: Toggle Target | Pokazuje albo ukrywa cel (figurkę w miejscu lądowania) we wszystkich stylach, bez tworzenia nowego stylu. |
 | Chase the Caret: Debug Coordinates | Wypisuje do konsoli dane o współrzędnych, do diagnozowania problemów. |
 | Preferences: Chase the Caret Settings | Otwiera obok siebie ustawienia domyślne i użytkownika. |
 
@@ -48,13 +50,13 @@ Styl ma nazwę. Ustawienie `style` wybiera go po nazwie. Wbudowane style są zde
 w `styles`; własne dopisujesz w `user_styles` w ustawieniach użytkownika. Wszystkie widać
 w **Choose Style**. Styl użytkownika o nazwie wbudowanego zastępuje go.
 
-| Styl | Animacja | Lądowanie | Dźwięk |
+| Styl | Animacja | Cel (target) | Dźwięk |
 |---|---|---|---|
-| Rainbow | szybka tęcza szerokości 20 pt z sześciu pasm stałej szerokości | pikselowa chmurka, pół wiersza pod kursorem, za tęczą | dzwoneczki i „pyk” |
-| White Trace | szerokie (20 pt), półprzezroczyste białe pociągnięcie, jak palec kreślący drogę na zaparowanej szybie | brak | brak |
-| Blue Mark | szerokie (20 pt), półprzezroczyste niebieskie pociągnięcie zakreślacza, które zaznacza drogę kursora | brak | brak |
-| Golden Thread | nić Ariadny: cienka (5 pt) złota nić, za którą idziesz przez labirynt kodu; gaśnie | brak | brak |
-| Rabbit Hop | skok Białego Królika: szybki, wysoki, szeroki (20 pt) różowy sus tam, dokąd uciekł kursor | brak | brak |
+| Rainbow | szybka tęcza szerokości 20 pt z sześciu pasm stałej szerokości | chmurka | dzwoneczki i „pyk” |
+| White Trace | szerokie (20 pt), półprzezroczyste białe pociągnięcie, jak palec kreślący drogę na zaparowanej szybie | kłąb kurzu | brak |
+| Blue Mark | szerokie (20 pt), półprzezroczyste niebieskie pociągnięcie zakreślacza, które zaznacza drogę kursora | filiżanka | brak |
+| Golden Thread | nić Ariadny: cienka (5 pt) złota nić, za którą idziesz przez labirynt kodu; gaśnie | magiczny pyłek | brak |
+| Rabbit Hop | skok Białego Królika: szybki, wysoki, szeroki (20 pt) różowy sus tam, dokąd uciekł kursor | Biały Królik | brak |
 | Firefly | świetlik o zmierzchu: cienka (3 pt) zielona poświata, która chwilę się utrzymuje, a potem gaśnie | brak | brak |
 | Warp Speed | skok w nadświetlną: dwie cienkie (1.5 pt) proste smugi w kolorze karetki, z jej górnego i dolnego końca, jak gwiazdy rozciągnięte przez skok | brak | brak |
 
@@ -73,12 +75,12 @@ więc nawet gruba linia nie wystaje poza kursor.
 | `opacity` | od 0.05 (prawie niewidoczne) do 1 (pełne) |
 | `draw_ms` | czas lotu do nowego miejsca; dźwięki się do niego dopasowują |
 | `vanish_ms` | czas znikania po locie |
-| `cloud_vanish_ms` | własny, wolniejszy czas znikania chmurki po lądowaniu |
+| `target_vanish_ms` | własny, wolniejszy czas znikania celu po lądowaniu |
 | `ending` | tylko linie: `"thin"` (cienieje do zera) albo `"fade"` (gaśnie); w obu przypadkach skraca się od tyłu |
 | `arc` | `"low"` albo `"high"` (smugi lecą zawsze prosto) |
-| `landing` | `"cloud"` albo `"none"` |
+| `target` | mała pikselowa figurka w miejscu lądowania, pół wiersza pod kursorem i za linią: `"cloud"` (chmurka), `"rabbit"` (Biały Królik), `"dust"` (kłąb kurzu), `"sparkles"` (magiczny pyłek), `"teacup"` (filiżanka Szalonego Kapelusznika) albo `"none"` |
 | `flight_sound` | w locie: `"whistle"` (gwizdek ślizgowy), `"bells"` (dzwoneczki), `"saber"` (miecz energetyczny) albo `"none"` |
-| `landing_sound` | przy lądowaniu: `"boing"`, `"pop"` (z chmurką) albo `"none"` |
+| `target_sound` | przy lądowaniu: `"boing"`, `"pop"` (z celem) albo `"none"` |
 
 Styl bez niektórych kluczy dostaje wartości domyślne swojego rodzaju. Przykład do ustawień
 użytkownika:
@@ -93,9 +95,9 @@ użytkownika:
 			"color": "#ff73b3",
 			"width": 12,
 			"opacity": 0.5,
-			"landing": "none",
+			"target": "none",
 			"flight_sound": "none",
-			"landing_sound": "none",
+			"target_sound": "none",
 		},
 	],
 }
@@ -133,10 +135,8 @@ dźwięk powtarza się do czterech razy, za każdym razem o tercję wyżej.
 - **Animacja jest przesunięta w pionie.** Kliknij kilka razy w tekst, żeby helper się
   skalibrował. Jeśli dalej jest źle, włącz `"crosshair": true` i ustaw `title_offset` na liczbę
   punktów (może być ujemna), aż krzyżyk przetnie się na kursorze.
-- **Po zmianie wtyczki nic się nie rysuje.** Sublime przeładowuje wtyczkę i wyłącza nakładkę.
-  Uruchom ponownie **Chase the Caret: Toggle**.
 - **Zmienił się kod helpera (np. po `git pull`).** Uruchom **Chase the Caret: Rebuild and
-  Restart**. Jeśli sam uruchomiłeś `helper/build.sh`, wystarczy wyłączyć i włączyć nakładkę.
+  Restart**. Jeśli sam uruchomiłeś `helper/build.sh`, wystarczy wybrać **Off**, a potem znowu styl.
 - **Zmienił się `ui_scale`.** Uruchom Sublime ponownie; wtyczka czyta `ui_scale` raz, przy starcie.
 
 Jeszcze nie sprawdzone: czy Zoom, Meet i Teams pokazują nakładkę przy udostępnianiu całego ekranu.

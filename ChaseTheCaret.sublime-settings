@@ -1,7 +1,12 @@
 {
 	// Name of the animation style. Pick it in the Command Palette with
 	// "Chase the Caret: Choose Style" (live preview). Names come from "styles" and "user_styles".
+	// "Off" turns the overlay off; choosing any other style turns it on again.
 	"style": "Rainbow",
+
+	// Whether to show the target (the figure where the cursor lands) of the selected style.
+	// "Chase the Caret: Toggle Target" switches it without making a new style.
+	"show_target": true,
 
 	// Built-in styles. To change one or make your own, copy an entry into "user_styles"
 	// in your user settings, give it your own name and change any of its keys.
@@ -19,12 +24,14 @@
 	//   "ending"            lines only: how the line vanishes while it shortens from its tail,
 	//                       "thin" (thins to nothing) or "fade" (fades out)
 	//   "arc"               "low" or "high" (streaks always fly straight)
-	//   "landing"           effect where the cursor lands: "cloud" (a pixel-art cloud half a line
-	//                       below the cursor, behind the rainbow) or "none"
-	//   "cloud_vanish_ms"   the cloud's own, slower fading after the landing
+	//   "target"            a small pixel-art figure where the cursor lands, half a line below
+	//                       it and behind the line: "cloud", "rabbit" (the White Rabbit),
+	//                       "dust" (a puff of dust), "sparkles" (magic dust), "teacup"
+	//                       (the Mad Hatter's) or "none"
+	//   "target_vanish_ms"  the target's own, slower fading after the landing
 	//   "flight_sound"      during the flight: "whistle" (a slide whistle going up), "bells",
 	//                       "saber" (a humming energy sword swing) or "none"
-	//   "landing_sound"     on landing: "boing" (a springy jaw harp), "pop" (with the cloud) or "none"
+	//   "target_sound"      on landing: "boing" (a springy jaw harp), "pop" (with the target) or "none"
 	// A style without some keys gets the defaults of its kind.
 	// Both ends of every line and rainbow are cut along the caret, so even a thick line never
 	// sticks out past the cursor.
@@ -38,10 +45,10 @@
 			"draw_ms": 40,
 			"vanish_ms": 130,
 			"arc": "low",
-			"landing": "cloud",
-			"cloud_vanish_ms": 700,
+			"target": "cloud",
+			"target_vanish_ms": 700,
 			"flight_sound": "bells",
-			"landing_sound": "pop",
+			"target_sound": "pop",
 		},
 		{
 			"name": "White Trace",
@@ -54,9 +61,9 @@
 			"vanish_ms": 130,
 			"ending": "thin",
 			"arc": "low",
-			"landing": "none",
+			"target": "dust",
 			"flight_sound": "none",
-			"landing_sound": "none",
+			"target_sound": "none",
 		},
 		{
 			"name": "Blue Mark",
@@ -69,9 +76,9 @@
 			"vanish_ms": 130,
 			"ending": "thin",
 			"arc": "low",
-			"landing": "none",
+			"target": "teacup",
 			"flight_sound": "none",
-			"landing_sound": "none",
+			"target_sound": "none",
 		},
 		{
 			"name": "Golden Thread",
@@ -84,9 +91,9 @@
 			"vanish_ms": 200,
 			"ending": "fade",
 			"arc": "low",
-			"landing": "none",
+			"target": "sparkles",
 			"flight_sound": "none",
-			"landing_sound": "none",
+			"target_sound": "none",
 		},
 		{
 			"name": "Rabbit Hop",
@@ -99,9 +106,9 @@
 			"vanish_ms": 160,
 			"ending": "thin",
 			"arc": "high",
-			"landing": "none",
+			"target": "rabbit",
 			"flight_sound": "none",
-			"landing_sound": "none",
+			"target_sound": "none",
 		},
 		{
 			"name": "Firefly",
@@ -114,9 +121,9 @@
 			"vanish_ms": 320,
 			"ending": "fade",
 			"arc": "low",
-			"landing": "none",
+			"target": "none",
 			"flight_sound": "none",
-			"landing_sound": "none",
+			"target_sound": "none",
 		},
 		{
 			"name": "Warp Speed",
@@ -128,9 +135,9 @@
 			"draw_ms": 50,
 			"vanish_ms": 120,
 			"ending": "thin",
-			"landing": "none",
+			"target": "none",
 			"flight_sound": "none",
-			"landing_sound": "none",
+			"target_sound": "none",
 		},
 	],
 

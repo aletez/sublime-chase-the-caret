@@ -27,11 +27,11 @@ struct Config {
     var color = NSColor(srgbRed: 0.35, green: 0.78, blue: 0.98, alpha: 1)
     var width: CGFloat = 3       // line width in screen points (the plugin applies ui_scale)
     var flightSound = "none"     // "whistle", "bells", "saber" or "none"
-    var landingSound = "none"    // "boing", "pop" or "none"
-    var landing = "none"         // landing effect: "cloud" or "none"
+    var targetSound = "none"    // "boing", "pop" or "none"
+    var target = "none"         // "cloud", "rabbit", "dust", "sparkles", "teacup" or "none"
     var opacity: Float = 0.4
     var useCaretColor = false    // "color": "caret": the caret color of the current color scheme
-    var cloudVanish: Double = 0.7   // the cloud's own (slow) fading after the landing
+    var targetVanish: Double = 0.7   // the target's own (slow) fading after the landing
     var draw: Double = 0.14      // flight from the old position to the new one ("draw_ms")
     var vanish: Double = 0.13    // vanishing after the flight
     var fadeOut = false          // the line fades out; otherwise it thins to nothing ("ending")
@@ -147,20 +147,20 @@ final class StyleSound {
     /// flight: time of the flight to the new position. voices > 1 (several cursors at once):
     /// the sound repeats up to 4 times, every 45 ms and a major third higher each time, more
     /// quietly, so that it does not add up to noise.
-    func play(flightSound: String, landingSound: String, flight: Double, voices: Int = 1) {
-        guard flightSound != "none" || landingSound != "none" else { return }
+    func play(flightSound: String, targetSound: String, flight: Double, voices: Int = 1) {
+        guard flightSound != "none" || targetSound != "none" else { return }
         prepare()
         guard ready else { return }
         let n = min(max(voices, 1), 4)
-        let key = "\(flightSound)-\(landingSound)-\(Int(flight * 1000))-\(n)"
-        let buffer = cache[key] ?? render(flightSound, landingSound, flight: flight, voices: n)
+        let key = "\(flightSound)-\(targetSound)-\(Int(flight * 1000))-\(n)"
+        let buffer = cache[key] ?? render(flightSound, targetSound, flight: flight, voices: n)
         cache[key] = buffer
         // .interrupts: a new jump cuts off the previous sound instead of queueing after it
         player.scheduleBuffer(buffer, at: nil, options: [.interrupts], completionHandler: nil)
         if !player.isPlaying { player.play() }
     }
 
-    private func render(_ flightSound: String, _ landingSound: String, flight: Double,
+    private func render(_ flightSound: String, _ targetSound: String, flight: Double,
                         voices: Int) -> AVAudioPCMBuffer {
         var parts: [(start: Double, samples: [Float])] = []
         switch flightSound {
@@ -169,9 +169,9 @@ final class StyleSound {
         case "saber": parts.append((start: 0, samples: saber(flight: flight)))
         default: break
         }
-        switch landingSound {
+        switch targetSound {
         case "boing": parts.append((start: flight, samples: boing()))
-        case "pop": parts.append((start: flight * Overlay.popAt, samples: pop()))   // with the cloud
+        case "pop": parts.append((start: flight * Overlay.popAt, samples: pop()))   // with the target
         default: break
         }
         let length = parts.map { Int($0.start * rate) + $0.samples.count }.max() ?? 1
@@ -337,7 +337,7 @@ final class Overlay {
     var lineHeight: CGFloat = 20   // text line height in points, from the plugin
     var caretColor: NSColor? = nil // caret color of the view's color scheme, from the plugin
     var jump = 0                   // counts animated jumps (all cursors moving at once = one jump)
-    var clouds: [(jump: Int, layer: CALayer)] = []   // clouds still on screen
+    var targets: [(jump: Int, layer: CALayer)] = []  // targets still on screen
 
     /// The line color: the style color, or the caret color for "color": "caret".
     var lineColor: CGColor {
@@ -505,12 +505,12 @@ final class Overlay {
             config.useCaretColor = (v == "caret")
             if let c = parseColor(v) { config.color = c }
         }
-        if let v = o["cloud_vanish_ms"] as? Double { config.cloudVanish = max(v, 20) / 1000 }
+        if let v = o["target_vanish_ms"] as? Double { config.targetVanish = max(v, 20) / 1000 }
         if let v = o["width"] as? Double { config.width = CGFloat(min(max(v, 0.5), 40)) }
-        if let v = o["landing"] as? String { config.landing = v }
+        if let v = o["target"] as? String { config.target = v }
         if let v = o["flight_sound"] as? String { config.flightSound = v }
-        if let v = o["landing_sound"] as? String { config.landingSound = v }
-        if config.flightSound != "none" || config.landingSound != "none" { sound.prepare() }
+        if let v = o["target_sound"] as? String { config.targetSound = v }
+        if config.flightSound != "none" || config.targetSound != "none" { sound.prepare() }
         if let v = o["opacity"] as? Double { config.opacity = Float(min(max(v, 0.05), 1)) }
         if let v = o["draw_ms"] as? Double { config.draw = max(v, 20) / 1000 }
         if let v = o["vanish_ms"] as? Double { config.vanish = max(v, 20) / 1000 }
@@ -571,7 +571,7 @@ final class Overlay {
         // one sound per jump; with several cursors it repeats going up (up to 4 voices)
         if moved > 0 {
             let flight = config.draw
-            sound.play(flightSound: config.flightSound, landingSound: config.landingSound,
+            sound.play(flightSound: config.flightSound, targetSound: config.targetSound,
                        flight: flight, voices: moved)
         }
     }
@@ -820,9 +820,10 @@ final class Overlay {
         land(at: b, draw: draw, vanish: fade)
     }
 
-    /// The landing effect of the selected style (the "landing" setting: "cloud" or "none").
+    /// The target of the selected style (the "target" setting): a small pixel-art figure where
+    /// the cursor lands, or "none".
     func land(at b: CGPoint, draw: Double, vanish: Double) {
-        if config.landing == "cloud" { cloud(at: b, draw: draw) }
+        if let image = Overlay.targetImages[config.target] ?? nil { target(image, at: b, draw: draw) }
     }
 
     /// Opacity: full (per the settings) while drawing and a moment after, then to zero.
@@ -833,33 +834,96 @@ final class Overlay {
         return alpha
     }
 
-    /// A cute pixel-art cloud (14 × 9 pixels): outline, white, shadow, eyes and blushes.
-    static let cloudPixels = [
-        ".....XXX......",
-        "....XWWWX.XX..",
-        "..XXWWWWWXWWX.",
-        ".XWWWWWWWWWWWX",
-        "XWWWWEWWEWWWWX",
-        "XWWPPWWWWPPWSX",
-        "XSWWWWWWWWWSSX",
-        ".XSSSSSSSSSSX.",
-        "..XXXXXXXXXX..",
+    /// Targets: small pixel-art figures in the style of the cloud (outline, soft shading, some
+    /// with a face). Each character is one pixel; "." is transparent. Colors: targetPalette.
+    static let targetPixels: [String: [String]] = [
+        // a cloud with a face and blushes
+        "cloud": [
+            ".....XXX......",
+            "....XWWWX.XX..",
+            "..XXWWWWWXWWX.",
+            ".XWWWWWWWWWWWX",
+            "XWWWWEWWEWWWWX",
+            "XWWPPWWWWPPWSX",
+            "XSWWWWWWWWWSSX",
+            ".XSSSSSSSSSSX.",
+            "..XXXXXXXXXX..",
+        ],
+        // the White Rabbit's head: long ears, eyes, a pink nose and blushes
+        "rabbit": [
+            "..XX...XX..",
+            ".XWPX.XPWX.",
+            ".XWPX.XPWX.",
+            ".XWPX.XPWX.",
+            "..XWXXXWX..",
+            ".XWWWWWWWX.",
+            "XWWEWWWEWWX",
+            "XWPWWNWWPWX",
+            "XSWWWWWWWSX",
+            ".XSSSSSSSX.",
+            "..XXXXXXX..",
+        ],
+        // a puff of dust kicked up on landing, with a few specks around it
+        "dust": [
+            ".D....DD.....D",
+            "....DDddD.DD..",
+            "..DDdddddDddD.",
+            ".DdddddddddddD",
+            "..DDddddDDddD.",
+            "....DDDD..DD..",
+            "D..........D..",
+        ],
+        // magic dust: a twinkling star with smaller sparkles around it
+        "sparkles": [
+            "......Y......",
+            "......Y...p..",
+            ".p...YWY.....",
+            "..YYYWWWYYY..",
+            ".....YWY...Y.",
+            "......Y...YWY",
+            "..L...Y....Y.",
+            ".LWL.........",
+            "..L.....p....",
+        ],
+        // the Mad Hatter's teacup, with a face and a wisp of steam
+        "teacup": [
+            "....s..s......",
+            ".....s..s.....",
+            "..XXXXXXXXX...",
+            "..XWWWWWWWXXX.",
+            "..XWEWWWEWX.X.",
+            "..XPWWWWWPXXX.",
+            "...XWWWWWX....",
+            ".XSSSSSSSSSSX.",
+            "..XXXXXXXXXX..",
+        ],
     ]
 
-    static let cloudImage: CGImage? = {
-        let rows = Overlay.cloudPixels
-        let w = rows[0].count, h = rows.count
-        let palette: [Character: (UInt8, UInt8, UInt8)] = [
-            "X": (0x8f, 0xa6, 0xc4),   // outline
-            "W": (0xff, 0xff, 0xff),   // cloud
-            "S": (0xd6, 0xe3, 0xf3),   // shadow
-            "E": (0x3b, 0x3b, 0x52),   // eyes
-            "P": (0xff, 0x9e, 0xc4),   // blushes
-        ]
+    static let targetPalette: [Character: (UInt8, UInt8, UInt8)] = [
+        "X": (0x8f, 0xa6, 0xc4),   // outline
+        "W": (0xff, 0xff, 0xff),   // white
+        "S": (0xd6, 0xe3, 0xf3),   // shadow
+        "E": (0x3b, 0x3b, 0x52),   // eyes
+        "P": (0xff, 0x9e, 0xc4),   // blushes, inner ears
+        "N": (0xff, 0x6f, 0xa3),   // the rabbit's nose
+        "D": (0xb8, 0xa8, 0x94),   // dust, darker
+        "d": (0xe6, 0xdc, 0xcc),   // dust, lighter
+        "Y": (0xff, 0xd3, 0x4d),   // golden sparkle
+        "L": (0xc9, 0xa7, 0xff),   // lilac sparkle
+        "p": (0xff, 0x9e, 0xc4),   // pink speck
+        "s": (0xc8, 0xd6, 0xea),   // steam
+    ]
+
+    static let targetImages: [String: CGImage?] =
+        targetPixels.mapValues { Overlay.pixelImage($0) }
+
+    static func pixelImage(_ rows: [String]) -> CGImage? {
+        let w = rows.map { $0.count }.max() ?? 0, h = rows.count
+        guard w > 0 else { return nil }
         var data = [UInt8](repeating: 0, count: w * h * 4)
         for (y, row) in rows.enumerated() {
             for (x, ch) in row.enumerated() {
-                guard let c = palette[ch] else { continue }
+                guard let c = targetPalette[ch] else { continue }
                 let i = (y * w + x) * 4
                 data[i] = c.0; data[i + 1] = c.1; data[i + 2] = c.2; data[i + 3] = 255
             }
@@ -869,14 +933,14 @@ final class Overlay {
                        space: CGColorSpace(name: CGColorSpace.sRGB)!,
                        bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
                        provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
-    }()
+    }
 
-    /// The cloud appears when the rainbow reaches the new position (the moment of the "pop"),
+    /// The target pops up just before the line reaches the new position (with the "pop" sound),
     /// stays a moment after the landing and then fades slowly, on its own time
-    /// ("cloud_vanish_ms"). It sits half a line below the cursor and behind the rainbow.
-    func cloud(at p: CGPoint, draw: Double) {
-        guard let image = Overlay.cloudImage else { return }
-        let px = max((lineHeight / 8).rounded(), 2)   // one cloud pixel in points
+    /// ("target_vanish_ms"). It sits half a line below the cursor and behind the line.
+    /// At most two jumps' targets are on screen: older ones fade out quickly.
+    func target(_ image: CGImage, at p: CGPoint, draw: Double) {
+        let px = max((lineHeight / 8).rounded(), 2)   // one pixel of the figure in points
         let size = CGSize(width: CGFloat(image.width) * px, height: CGFloat(image.height) * px)
         let layer = CALayer()
         let center = CGPoint(x: p.x, y: p.y - lineHeight / 2)   // layer coordinates: y up
@@ -884,16 +948,16 @@ final class Overlay {
                              width: size.width, height: size.height)
         layer.contents = image
         layer.magnificationFilter = .nearest   // sharp pixels
-        layer.zPosition = -1                   // behind the rainbow
+        layer.zPosition = -1                   // behind the line
         layer.opacity = 0
         let start = draw * Overlay.popAt
-        let hold = draw - start + 0.08, life = hold + config.cloudVanish
+        let hold = draw - start + 0.08, life = hold + config.targetVanish
         let pop = CAKeyframeAnimation(keyPath: "transform.scale")
         pop.values = [0.4, 1.15, 1]
         pop.keyTimes = [0, 0.6, 1]
         pop.duration = 0.18
         let alpha = CAKeyframeAnimation(keyPath: "opacity")
-        // semi-transparent, so the text shows through (it sits behind the rainbow)
+        // semi-transparent, so the text shows through
         let top: Float = 0.6
         alpha.values = [top, top, 0]
         alpha.keyTimes = [0, NSNumber(value: hold / life), 1]
@@ -902,13 +966,12 @@ final class Overlay {
         group.duration = life
         group.beginTime = CACurrentMediaTime() + start
         group.fillMode = .backwards
-        layer.add(group, forKey: "cloud")
+        layer.add(group, forKey: "target")
         addTemporary(layer, lifetime: start + life)
-        // at most two jumps' clouds on screen: older ones fade out quickly
-        clouds.removeAll { $0.layer.superlayer == nil }
-        for old in clouds where old.jump < jump - 1 { dismiss(old.layer) }
-        clouds.removeAll { $0.jump < jump - 1 }
-        clouds.append((jump: jump, layer: layer))
+        targets.removeAll { $0.layer.superlayer == nil }
+        for old in targets where old.jump < jump - 1 { dismiss(old.layer) }
+        targets.removeAll { $0.jump < jump - 1 }
+        targets.append((jump: jump, layer: layer))
     }
 
     /// Fades a layer out quickly from wherever its animation is now, then removes it.
@@ -927,7 +990,7 @@ final class Overlay {
         DispatchQueue.main.asyncAfter(deadline: .now() + duration + 0.02) { layer.removeFromSuperlayer() }
     }
 
-    /// Fraction of the flight time at which the cloud pops (the pop sound plays at the same moment).
+    /// Fraction of the flight time at which the target pops (the pop sound plays at the same moment).
     static let popAt = 0.8
 
     /// Calibration crosshair (the "crosshair" setting): shows where the overlay sees the cursor.

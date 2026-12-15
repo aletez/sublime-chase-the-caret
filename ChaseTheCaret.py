@@ -114,18 +114,18 @@ def stop_helper():
 STYLE_DEFAULTS = {
     "line": {
         "color": "#5ac8fa", "width": 3, "opacity": 0.4, "draw_ms": 40, "vanish_ms": 130,
-        "ending": "thin", "arc": "low", "landing": "none", "cloud_vanish_ms": 700,
-        "flight_sound": "none", "landing_sound": "none",
+        "ending": "thin", "arc": "low", "target": "none", "target_vanish_ms": 700,
+        "flight_sound": "none", "target_sound": "none",
     },
     "streaks": {
         "color": "caret", "width": 1.5, "opacity": 0.8, "draw_ms": 50, "vanish_ms": 120,
-        "ending": "thin", "arc": "low", "landing": "none", "cloud_vanish_ms": 700,
-        "flight_sound": "none", "landing_sound": "none",
+        "ending": "thin", "arc": "low", "target": "none", "target_vanish_ms": 700,
+        "flight_sound": "none", "target_sound": "none",
     },
     "rainbow": {
         "width": 12, "opacity": 0.4, "draw_ms": 40, "vanish_ms": 130, "arc": "low",
-        "landing": "cloud", "cloud_vanish_ms": 700,
-        "flight_sound": "none", "landing_sound": "none",
+        "target": "cloud", "target_vanish_ms": 700,
+        "flight_sound": "none", "target_sound": "none",
     },
 }
 
@@ -148,6 +148,13 @@ def all_styles():
     return result
 
 
+OFF = "Off"   # the "style" that turns the overlay off
+
+
+def style_is_off():
+    return str(settings().get("style", "")).lower() == OFF.lower()
+
+
 def current_style():
     """The selected style's entry ("style" is its name), filled in with the defaults of its kind."""
     styles = all_styles()
@@ -168,18 +175,20 @@ def current_style():
 def send_config():
     s = settings()
     st = current_style()
+    show_target = bool(s.get("show_target", True))
     send({
         "type": "config",
         "kind": st["kind"],
         "color": st.get("color", "#5ac8fa"),
         "width": float(st.get("width", 3)) * _ui_scale,
         "flight_sound": str(st["flight_sound"]),
-        "landing_sound": str(st["landing_sound"]),
-        "landing": str(st["landing"]),
+        # "show_target": false (Chase the Caret: Toggle Target) hides the target and its sound
+        "target_sound": str(st["target_sound"]) if show_target else "none",
+        "target": str(st["target"]) if show_target else "none",
         "opacity": float(st["opacity"]),
         "draw_ms": float(st["draw_ms"]),
         "vanish_ms": float(st["vanish_ms"]),
-        "cloud_vanish_ms": float(st["cloud_vanish_ms"]),
+        "target_vanish_ms": float(st["target_vanish_ms"]),
         "ending": str(st.get("ending", "thin")),
         "arc": str(st["arc"]),
         "min_distance_em": float(s.get("min_distance_em", 2.5)),
@@ -364,19 +373,45 @@ def set_enabled(on):
         _tick(_generation)
     else:
         _enabled = False
-        # the helper quits, so that after a rebuild toggling the overlay off and on is enough
-        stop_helper()
+        stop_helper()   # the helper quits, so turning the overlay on again starts a fresh one
     update_all_statuses()
 
 
 # --- commands and events -------------------------------------------------
 
-class ChaseTheCaretToggleCommand(sublime_plugin.ApplicationCommand):
-    def run(self, enable=None):
-        set_enabled(not _enabled if enable is None else bool(enable))
+def sync_enabled():
+    """The overlay is on unless the selected style is "Off"."""
+    set_enabled(not style_is_off())
 
-    def is_checked(self, enable=None):
-        return _enabled
+
+def choose_style(name, save=True):
+    settings().set("style", name)   # on_change turns the overlay on or off and sends the config
+    if save:
+        sublime.save_settings(SETTINGS_FILE)
+
+
+class ChaseTheCaretOffCommand(sublime_plugin.ApplicationCommand):
+    """Turns the overlay off (selects the "Off" style). Choosing a style turns it on again."""
+
+    def run(self):
+        choose_style(OFF)
+
+    def is_enabled(self):
+        return not style_is_off()
+
+
+class ChaseTheCaretToggleTargetCommand(sublime_plugin.ApplicationCommand):
+    """Shows or hides the target (the figure where the cursor lands) in every style,
+    without making a new style."""
+
+    def run(self):
+        s = settings()
+        s.set("show_target", not s.get("show_target", True))
+        sublime.save_settings(SETTINGS_FILE)
+        sublime.status_message("Chase the Caret: target " + ("on" if s.get("show_target") else "off"))
+
+    def is_checked(self):
+        return bool(settings().get("show_target", True))
 
 
 _building = False
@@ -426,45 +461,40 @@ class ChaseTheCaretRebuildCommand(sublime_plugin.ApplicationCommand):
                 window.run_command("show_panel", {"panel": "console"})
             sublime.error_message("Chase the Caret: building the helper failed. See the console.")
             return
-        set_enabled(True)
-        sublime.status_message("Chase the Caret: helper rebuilt and restarted")
+        sync_enabled()
+        sublime.status_message("Chase the Caret: helper rebuilt")
 
 
 class ChaseTheCaretChooseStyleCommand(sublime_plugin.WindowCommand):
-    """Choose a style by name (built-in and user styles) with live preview: moving through
-    the list changes the style at once, Enter saves it, Esc restores the previous one.
+    """Choose a style by name (built-in and user styles, and "Off") with live preview: moving
+    through the list changes the style at once, Enter saves it, Esc restores the previous one.
+    Choosing a style turns the overlay on; "Off" turns it off.
     Jump the cursor around while choosing to see the animation."""
 
     def run(self):
         s = settings()
         original = s.get("style", "")
         styles = all_styles()
-        if not styles:
-            sublime.status_message("Chase the Caret: no styles in the settings")
-            return
-        names = [e["name"] for e in styles]
+        names = [OFF] + [e["name"] for e in styles]
         user = {str(e.get("name", "")).lower() for e in s.get("user_styles", []) if isinstance(e, dict)}
-        items = []
+        items = [sublime.QuickPanelItem(OFF, details="turn the overlay off")]
         for e in styles:
             kind = e.get("kind", "line")
             annotation = "user" if e["name"].lower() in user else ""
             items.append(sublime.QuickPanelItem(e["name"], details=e.get("description", ""),
                                                 annotation=" · ".join(x for x in (kind, annotation) if x)))
-        if not _enabled:
-            set_enabled(True)
 
         def preview(index):
             if index >= 0:
-                s.set("style", names[index])   # not saved: on_change sends the config to the helper
+                choose_style(names[index], save=False)
 
         def done(index):
             if index < 0:
-                s.set("style", original)
+                choose_style(original, save=False)
             else:
-                s.set("style", names[index])
-                sublime.save_settings(SETTINGS_FILE)
+                choose_style(names[index])
 
-        current = current_style()["name"].lower()
+        current = OFF.lower() if style_is_off() else current_style()["name"].lower()
         selected = next((i for i, n in enumerate(names) if n.lower() == current), 0)
         self.window.show_quick_panel(items, done, selected_index=selected, on_highlight=preview)
 
@@ -519,10 +549,16 @@ class ChaseTheCaretListener(sublime_plugin.EventListener):
 def plugin_loaded():
     read_ui_scale()
     settings().add_on_change(STATUS_KEY, _on_settings_change)
+    # the overlay starts with Sublime unless the style is "Off"
+    if sublime.platform() == "osx" and os.path.exists(HELPER_PATH):
+        sublime.set_timeout(sync_enabled, 500)
 
 
 def _on_settings_change():
-    send_config()
+    if style_is_off() == _enabled:
+        sync_enabled()      # starting the helper sends the config
+    elif _enabled:
+        send_config()
     update_all_statuses()   # the status bar shows the style name
 
 
