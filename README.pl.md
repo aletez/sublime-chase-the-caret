@@ -136,7 +136,7 @@ dźwięk powtarza się do czterech razy, za każdym razem o tercję wyżej.
   skalibrował. Jeśli dalej jest źle, włącz `"crosshair": true` i ustaw `title_offset` na liczbę
   punktów (może być ujemna), aż krzyżyk przetnie się na kursorze.
 - **Zmienił się kod helpera (np. po `git pull`).** Uruchom **Chase the Caret: Rebuild and
-  Restart**. Jeśli sam uruchomiłeś `helper/build.sh`, wystarczy wybrać **Off**, a potem znowu styl.
+  Restart**. Także wtedy, gdy sam zbudowałeś helper przez `helper/build.sh`.
 - **Zmienił się `ui_scale`.** Uruchom Sublime ponownie; wtyczka czyta `ui_scale` raz, przy starcie.
 
 Jeszcze nie sprawdzone: czy Zoom, Meet i Teams pokazują nakładkę przy udostępnianiu całego ekranu.

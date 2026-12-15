@@ -135,7 +135,7 @@ at once, the sound repeats up to four times, each time a third higher.
   calibrate. If it is still off, turn on `"crosshair": true`, then set `title_offset` to a
   number of points (it can be negative) until the crosshair crosses the cursor.
 - **The helper code changed (e.g. after `git pull`).** Run **Chase the Caret: Rebuild and
-  Restart**. If you ran `helper/build.sh` yourself, choosing **Off** and then a style again is enough.
+  Restart**. Run it also after building the helper yourself with `helper/build.sh`.
 - **`ui_scale` changed.** Restart Sublime; the plugin reads `ui_scale` once, at startup.
 
 Not tested yet: whether Zoom, Meet and Teams show the overlay when sharing the whole screen.
