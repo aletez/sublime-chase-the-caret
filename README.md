@@ -37,6 +37,7 @@ Share the **whole screen**, not just the Sublime window: the overlay is a separa
 | Command | What it does |
 |---|---|
 | Chase the Caret: Toggle | Turns the overlay on and off. |
+| Chase the Caret: Rebuild and Restart | Stops the helper, rebuilds it with `helper/build.sh` and turns the overlay back on. Build output goes to the console. |
 | Chase the Caret: Choose Style | Lists all styles, built-in and your own. Moving through the list previews the style at once; Enter saves it, Esc goes back. |
 | Chase the Caret: Debug Coordinates | Prints coordinate data to the console, for troubleshooting. |
 | Preferences: Chase the Caret Settings | Opens the default and user settings side by side. |
@@ -125,7 +126,8 @@ at once, the sound repeats up to four times, each time a third higher.
   number of points (it can be negative) until the crosshair crosses the cursor.
 - **Nothing is drawn after you change the plugin.** Sublime reloads the plugin and turns the
   overlay off. Run **Chase the Caret: Toggle** again.
-- **You rebuilt the helper.** Toggle the overlay off and on; that restarts the helper.
+- **The helper code changed (e.g. after `git pull`).** Run **Chase the Caret: Rebuild and
+  Restart**. If you ran `helper/build.sh` yourself, toggling the overlay off and on is enough.
 - **`ui_scale` changed.** Restart Sublime; the plugin reads `ui_scale` once, at startup.
 
 Not tested yet: whether Zoom, Meet and Teams show the overlay when sharing the whole screen.

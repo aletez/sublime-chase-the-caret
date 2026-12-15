@@ -37,6 +37,7 @@ Udostępniaj **cały ekran**, nie samo okno Sublime: nakładka jest osobnym okne
 | Komenda | Co robi |
 |---|---|
 | Chase the Caret: Toggle | Włącza i wyłącza nakładkę. |
+| Chase the Caret: Rebuild and Restart | Zatrzymuje helper, przebudowuje go przez `helper/build.sh` i włącza nakładkę z powrotem. Wynik budowania trafia do konsoli. |
 | Chase the Caret: Choose Style | Pokazuje wszystkie style, wbudowane i własne. Przesuwanie po liście od razu pokazuje styl; Enter zapisuje, Esc wraca do poprzedniego. |
 | Chase the Caret: Debug Coordinates | Wypisuje do konsoli dane o współrzędnych, do diagnozowania problemów. |
 | Preferences: Chase the Caret Settings | Otwiera obok siebie ustawienia domyślne i użytkownika. |
@@ -126,7 +127,8 @@ dźwięk powtarza się do czterech razy, za każdym razem o tercję wyżej.
   punktów (może być ujemna), aż krzyżyk przetnie się na kursorze.
 - **Po zmianie wtyczki nic się nie rysuje.** Sublime przeładowuje wtyczkę i wyłącza nakładkę.
   Uruchom ponownie **Chase the Caret: Toggle**.
-- **Przebudowałeś helper.** Wyłącz i włącz nakładkę; to uruchamia helper od nowa.
+- **Zmienił się kod helpera (np. po `git pull`).** Uruchom **Chase the Caret: Rebuild and
+  Restart**. Jeśli sam uruchomiłeś `helper/build.sh`, wystarczy wyłączyć i włączyć nakładkę.
 - **Zmienił się `ui_scale`.** Uruchom Sublime ponownie; wtyczka czyta `ui_scale` raz, przy starcie.
 
 Jeszcze nie sprawdzone: czy Zoom, Meet i Teams pokazują nakładkę przy udostępnianiu całego ekranu.

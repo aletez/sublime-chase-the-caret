@@ -15,6 +15,7 @@ import sublime_plugin
 
 PKG_DIR = os.path.dirname(os.path.abspath(__file__))
 HELPER_PATH = os.path.join(PKG_DIR, "helper", "bin", "chase-the-caret-helper")
+BUILD_SCRIPT = os.path.join(PKG_DIR, "helper", "build.sh")
 SETTINGS_FILE = "ChaseTheCaret.sublime-settings"
 STATUS_KEY = "chase_the_caret"
 POLL_MS = 50
@@ -358,6 +359,51 @@ class ChaseTheCaretToggleCommand(sublime_plugin.ApplicationCommand):
 
     def is_checked(self, enable=None):
         return _enabled
+
+
+_building = False
+
+
+class ChaseTheCaretRebuildCommand(sublime_plugin.ApplicationCommand):
+    """Stops the helper, rebuilds it with helper/build.sh and turns the overlay back on.
+    The build runs in the background; its output goes to the console."""
+
+    def run(self):
+        global _building
+        if sublime.platform() != "osx":
+            sublime.error_message("Chase the Caret works only on macOS.")
+            return
+        _building = True
+        set_enabled(False)
+        sublime.status_message("Chase the Caret: rebuilding the helper...")
+        log("rebuilding the helper: " + BUILD_SCRIPT)
+        threading.Thread(target=self._build, daemon=True).start()
+
+    def is_enabled(self):
+        return not _building
+
+    def _build(self):
+        try:
+            result = subprocess.run(["/bin/sh", BUILD_SCRIPT], stdout=subprocess.PIPE,
+                                    stderr=subprocess.STDOUT)
+            output, ok = result.stdout.decode("utf-8", "replace"), result.returncode == 0
+        except OSError as e:
+            output, ok = str(e), False
+        sublime.set_timeout(lambda: self._done(output, ok), 0)
+
+    def _done(self, output, ok):
+        global _building
+        _building = False
+        for line in output.splitlines():
+            log("build: " + line)
+        if not ok:
+            window = sublime.active_window()
+            if window:
+                window.run_command("show_panel", {"panel": "console"})
+            sublime.error_message("Chase the Caret: building the helper failed. See the console.")
+            return
+        set_enabled(True)
+        sublime.status_message("Chase the Caret: helper rebuilt and restarted")
 
 
 class ChaseTheCaretChooseStyleCommand(sublime_plugin.WindowCommand):
