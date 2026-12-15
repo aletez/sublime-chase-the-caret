@@ -33,7 +33,7 @@ struct Config {
     var vanish: Double = 0.13    // vanishing after the flight
     var fadeOut = false          // the line fades out; otherwise it thins to nothing ("ending")
     var highArc = false          // "arc": "high" or "low"
-    var flushTip = false         // "tip": "flush" ends the line exactly at the cursor (no round cap)
+    var flushTip = false         // "tip": "flush" cuts the line along the caret (no round cap)
     var minDistanceEm: CGFloat = 2.5
     var titleOffset: CGFloat? = nil   // nil: automatic (title bar height, or 0 in full screen)
     var crosshair = false
@@ -622,11 +622,13 @@ final class Overlay {
     func line(from a: CGPoint, to b: CGPoint, many: Bool) {
         var width = config.width
         if many { width = max(width * 0.7, 1) }
-        let pts = arcPoints(from: a, to: b, bulge: bulge(from: a, to: b))
+        var pts = arcPoints(from: a, to: b, bulge: bulge(from: a, to: b))
+        let mask = config.flushTip ? caretCut(&pts, at: b, width: width) : nil
         let layer = strokeLayer(pathThrough(pts), color: config.color.cgColor, width: width)
-        // A round cap sticks out half the line width past the cursor; a flush tip is cut square
-        // across the line exactly at the cursor, so even a thick line never goes past it.
-        if config.flushTip { layer.lineCap = .butt }
+        if config.flushTip {
+            layer.lineCap = .butt
+            layer.mask = mask
+        }
         let draw = config.draw, vanish = config.vanish, total = draw + vanish
 
         let grow = CABasicAnimation(keyPath: "strokeEnd")
@@ -672,6 +674,31 @@ final class Overlay {
         layer.add(group, forKey: "line")
         addTemporary(layer, lifetime: total)
         land(at: b, draw: draw, vanish: vanish, width: width)
+    }
+
+    /// Flush tip: the line is cut the way the caret would cut it, along a vertical line through
+    /// the caret, so no corner sticks out past the cursor whatever the arrival angle. The path
+    /// is extended a little past the caret along its last direction, so that the band reaches
+    /// the cut over its whole width, and a mask keeps only the side the line comes from.
+    /// The extension is capped at half a line height, so it stays within the caret's height.
+    func caretCut(_ pts: inout [CGPoint], at b: CGPoint, width: CGFloat) -> CALayer? {
+        guard pts.count >= 2 else { return nil }
+        let prev = pts[pts.count - 2]
+        let dx = b.x - prev.x, dy = b.y - prev.y, len = hypot(dx, dy)
+        guard len > 0.0001 else { return nil }
+        let tx = dx / len, ty = dy / len
+        guard abs(tx) > 0.05 else { return nil }   // arriving straight down/up: the butt cap is enough
+        let reach = min(width / 2 * abs(ty / tx), lineHeight / 2)
+        pts.append(CGPoint(x: b.x + tx * reach, y: b.y + ty * reach))
+        let bounds = root.bounds
+        let keep = tx > 0
+            ? CGRect(x: bounds.minX, y: bounds.minY, width: b.x - bounds.minX, height: bounds.height)
+            : CGRect(x: b.x, y: bounds.minY, width: bounds.maxX - b.x, height: bounds.height)
+        let mask = CAShapeLayer()
+        mask.frame = bounds
+        mask.path = CGPath(rect: keep, transform: nil)
+        mask.fillColor = NSColor.black.cgColor
+        return mask
     }
 
     /// Landing rings: when the head of the line reaches the cursor, two thin rings spread out

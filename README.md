@@ -67,7 +67,7 @@ A style has a name. The `style` setting selects one by name. Built-in styles are
 | `draw_ms` | line only: flight time to the new position (the rainbow always flies 210 ms, in sync with its sound) |
 | `vanish_ms` | time to disappear after the flight |
 | `ending` | line only: `"thin"` (thins to nothing) or `"fade"` (fades out); either way the line shortens from its tail |
-| `tip` | line only: `"round"` (rounded end, sticks out half the width past the cursor) or `"flush"` (cut square exactly at the cursor, so even a thick line never goes past it) |
+| `tip` | line only: `"round"` (rounded end, sticks out half the width past the cursor) or `"flush"` (cut along the caret, as if the caret sliced it, so even a thick line never goes past the cursor) |
 | `arc` | `"low"` or `"high"` |
 | `landing` | `"rings"`, `"flash"`, `"cloud"` or `"none"` |
 | `sound` | `"cartoon"`, `"saber"`, `"chimes"` or `"none"` |
