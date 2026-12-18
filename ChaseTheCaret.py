@@ -176,14 +176,15 @@ def send_config():
     s = settings()
     st = current_style()
     show_target = bool(s.get("show_target", True))
+    show_sound = bool(s.get("show_sound", True))
     send({
         "type": "config",
         "kind": st["kind"],
         "color": st.get("color", "#5ac8fa"),
         "width": float(st.get("width", 3)) * _ui_scale,
-        "flight_sound": str(st["flight_sound"]),
-        # "show_target": false (Chase the Caret: Toggle Target) hides the target and its sound
-        "target_sound": str(st["target_sound"]) if show_target else "none",
+        # "show_sound": false mutes both sounds; "show_target": false hides the target and its sound
+        "flight_sound": str(st["flight_sound"]) if show_sound else "none",
+        "target_sound": str(st["target_sound"]) if show_target and show_sound else "none",
         "target": str(st["target"]) if show_target else "none",
         "opacity": float(st["opacity"]),
         "draw_ms": float(st["draw_ms"]),
@@ -393,9 +394,31 @@ def sync_enabled():
     set_enabled(not style_is_off())
 
 
-def choose_style(name):
-    settings().set("style", name)   # on_change turns the overlay on or off and sends the config
+def choose_style(name, show_sound=None, show_target=None):
+    s = settings()
+    if show_sound is not None:
+        s.set("show_sound", show_sound)
+    if show_target is not None:
+        s.set("show_target", show_target)
+    s.set("style", name)   # on_change turns the overlay on or off and sends the config
     sublime.save_settings(SETTINGS_FILE)
+
+
+# Variants offered after a style is chosen: (caption, show_sound, show_target)
+VARIANTS = [
+    ("Full style", True, True),
+    ("No sound", False, True),
+    ("No target", True, False),
+    ("No sound, no target", False, False),
+]
+
+
+def style_variants(style):
+    """The variants that differ for this style: "No sound" only if it has a sound,
+    "No target" only if it has a target."""
+    has_sound = style["flight_sound"] != "none" or style["target_sound"] != "none"
+    has_target = style["target"] != "none"
+    return [v for v in VARIANTS if (has_sound or v[1]) and (has_target or v[2])]
 
 
 class ChaseTheCaretOffCommand(sublime_plugin.ApplicationCommand):
@@ -474,8 +497,10 @@ class ChaseTheCaretRebuildCommand(sublime_plugin.ApplicationCommand):
 
 
 class ChaseTheCaretChooseStyleCommand(sublime_plugin.WindowCommand):
-    """Choose a style by name (built-in and user styles, and "Off"). Enter selects and saves it,
-    Esc changes nothing. Choosing a style turns the overlay on; "Off" turns it off."""
+    """Choose a style by name (built-in and user styles, and "Off"), then its variant: the full
+    style, without sound, without target or without both (only the ones that differ for that
+    style). Enter selects and saves it, Esc changes nothing. Choosing a style turns the overlay
+    on; "Off" turns it off."""
 
     def run(self):
         s = settings()
@@ -490,12 +515,43 @@ class ChaseTheCaretChooseStyleCommand(sublime_plugin.WindowCommand):
                                                 annotation=" · ".join(x for x in (kind, annotation) if x)))
 
         def done(index):
-            if index >= 0:
-                choose_style(names[index])
+            if index == 0:
+                choose_style(OFF)
+            elif index > 0:   # the second panel must open after the first one has closed
+                sublime.set_timeout(lambda: self.choose_variant(names[index]), 0)
 
         current = OFF.lower() if style_is_off() else current_style()["name"].lower()
         selected = next((i for i, n in enumerate(names) if n.lower() == current), 0)
         self.window.show_quick_panel(items, done, selected_index=selected)
+
+    def choose_variant(self, name):
+        entry = next(e for e in all_styles() if e["name"] == name)
+        kind = entry.get("kind", "line")
+        style = dict(STYLE_DEFAULTS.get(kind, STYLE_DEFAULTS["line"]), **entry)
+        variants = style_variants(style)
+        if len(variants) == 1:
+            choose_style(name, True, True)
+            return
+        sound = " + ".join(x for x in (style["flight_sound"], style["target_sound"]) if x != "none")
+        items = []
+        for caption, show_sound, show_target in variants:
+            parts = []
+            if style["target"] != "none" and show_target:
+                parts.append("target: " + style["target"])
+            if sound and show_sound:
+                parts.append("sound: " + sound)
+            items.append(sublime.QuickPanelItem(caption, details=", ".join(parts) or "only the trail",
+                                                annotation=name))
+        s = settings()
+        now = (bool(s.get("show_sound", True)), bool(s.get("show_target", True)))
+        selected = next((i for i, v in enumerate(variants) if (v[1], v[2]) == now), 0)
+
+        def done(index):
+            if index >= 0:
+                choose_style(name, variants[index][1], variants[index][2])
+
+        self.window.show_quick_panel(items, done, selected_index=selected,
+                                     placeholder=name + ": choose a variant")
 
 
 class ChaseTheCaretDebugCommand(sublime_plugin.WindowCommand):

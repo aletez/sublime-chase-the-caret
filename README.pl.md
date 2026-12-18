@@ -40,7 +40,7 @@ Udostępniaj **cały ekran**, nie samo okno Sublime: nakładka jest osobnym okne
 | Komenda | Co robi |
 |---|---|
 | Chase the Caret: Rebuild and Restart | Zatrzymuje helper, przebudowuje go przez `helper/build.sh` i włącza nakładkę z powrotem. Wynik budowania trafia do konsoli. |
-| Chase the Caret: Choose Style | Pokazuje wszystkie style, wbudowane i własne, oraz **Off**. Wybór stylu włącza nakładkę. Enter wybiera i zapisuje, Esc niczego nie zmienia. |
+| Chase the Caret: Choose Style | Pokazuje wszystkie style, wbudowane i własne, oraz **Off**. Po wyborze stylu drugie menu pyta o wariant: **Full style** (pełny), **No sound** (bez dźwięku), **No target** (bez celu) albo **No sound, no target** (bez obu); tylko te, które w danym stylu coś zmieniają. Wybór włącza nakładkę. Enter wybiera i zapisuje, Esc niczego nie zmienia. |
 | Chase the Caret: Off | Wyłącza nakładkę (wybiera **Off**). |
 | Chase the Caret: Toggle Target | Pokazuje albo ukrywa cel (figurkę w miejscu lądowania) we wszystkich stylach, bez tworzenia nowego stylu. |
 | Chase the Caret: Debug Coordinates | Wypisuje do konsoli dane o współrzędnych, do diagnozowania problemów. |
