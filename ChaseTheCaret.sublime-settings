@@ -8,6 +8,10 @@
 	// "Chase the Caret: Toggle Target" switches it without making a new style.
 	"show_target": true,
 
+	// Whether to play the selected style's sounds.
+	// Choose Style sets this and "show_target" in its second menu (the style's variant).
+	"show_sound": true,
+
 	// Built-in styles. To change one or make your own, copy an entry into "user_styles"
 	// in your user settings, give it your own name and change any of its keys.
 	// Keys of a style:
